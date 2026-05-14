@@ -1,0 +1,143 @@
+name: pg-ha-pgaf
+
+services:
+  monitor:
+    build:
+      context: .
+      dockerfile: Dockerfile.pgaf
+    image: pg-ha/pgaf-pg17:local
+    container_name: pg-ha-pgaf-monitor
+    hostname: monitor
+    restart: unless-stopped
+    networks: [pgaf-net]
+    environment:
+      PG_AUTOCTL_ROLE: monitor
+      PG_AUTOCTL_NAME: monitor
+      PG_AUTOCTL_HOSTNAME: monitor
+      PGDATA: /var/lib/postgresql/data/pgdata
+    ports: ["55430:5432"]
+    volumes:
+      - monitor-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h localhost -U autoctl_node"]
+      interval: 5s
+      retries: 30
+      start_period: 20s
+
+  node1: &node-base
+    build:
+      context: .
+      dockerfile: Dockerfile.pgaf
+    image: pg-ha/pgaf-pg17:local
+    container_name: pg-ha-pgaf-node1
+    hostname: node1
+    restart: unless-stopped
+    depends_on:
+      monitor:
+        condition: service_healthy
+    networks: [pgaf-net]
+    environment:
+      PG_AUTOCTL_ROLE: node
+      PG_AUTOCTL_NAME: node1
+      PG_AUTOCTL_HOSTNAME: node1
+      PG_AUTOCTL_MONITOR: "postgres://autoctl_node@monitor:5432/pg_auto_failover?sslmode=prefer"
+      PGDATA: /var/lib/postgresql/data/pgdata
+    ports: ["55431:5432"]
+    volumes:
+      - node1-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h localhost"]
+      interval: 5s
+      retries: 30
+      start_period: 30s
+
+  node2:
+    <<: *node-base
+    container_name: pg-ha-pgaf-node2
+    hostname: node2
+    environment:
+      PG_AUTOCTL_ROLE: node
+      PG_AUTOCTL_NAME: node2
+      PG_AUTOCTL_HOSTNAME: node2
+      PG_AUTOCTL_MONITOR: "postgres://autoctl_node@monitor:5432/pg_auto_failover?sslmode=prefer"
+      PGDATA: /var/lib/postgresql/data/pgdata
+    ports: ["55432:5432"]
+    volumes:
+      - node2-data:/var/lib/postgresql/data
+
+  pgaf-init:
+    image: postgres:17-bookworm
+    container_name: pg-ha-pgaf-init
+    depends_on:
+      node1: { condition: service_healthy }
+      node2: { condition: service_healthy }
+    networks: [pgaf-net]
+    restart: "no"
+    entrypoint:
+      - bash
+      - -c
+      - |
+        set -euo pipefail
+        echo "[pgaf-init] warte bis appdb am RW-Endpunkt antwortet"
+        export PGCONNECT_TIMEOUT=2 PGPASSWORD=app
+        for i in $$(seq 1 90); do
+            if psql -h node1,node2 -p 5432 -U app -d appdb \
+                'target_session_attrs=read-write' -tAc 'select 1' >/dev/null 2>&1; then
+                echo "[pgaf-init] appdb antwortet"
+                exit 0
+            fi
+            sleep 2
+        done
+        echo "[pgaf-init] appdb nach 180s nicht erreichbar"; exit 1
+
+  pgcat:
+    image: ghcr.io/postgresml/pgcat:latest
+    container_name: pg-ha-pgaf-pgcat
+    restart: unless-stopped
+    depends_on:
+      pgaf-init:
+        condition: service_completed_successfully
+    networks: [pgaf-net]
+    ports: ["6432:6432"]
+    volumes:
+      - ./config/pgcat.toml:/etc/pgcat/pgcat.toml:ro
+    command: ["pgcat", "/etc/pgcat/pgcat.toml"]
+
+  barman:
+    build:
+      context: ../barman
+      dockerfile: Dockerfile
+    image: pg-ha/barman-pg17:local
+    container_name: pg-ha-pgaf-barman
+    restart: unless-stopped
+    depends_on:
+      pgaf-init:
+        condition: service_completed_successfully
+    networks: [pgaf-net]
+    environment:
+      BARMAN_SERVER_NAME: pgaf-demo
+      BARMAN_CONNINFO: "host=node1,node2 port=5432 user=barman dbname=postgres application_name=barman_cmd target_session_attrs=read-write"
+      BARMAN_STREAMING_CONNINFO: "host=node1,node2 port=5432 user=streaming_barman dbname=replication application_name=barman target_session_attrs=read-write"
+      BARMAN_PGPASS_CONTENT: |
+        node1:5432:*:barman:barmanpw
+        node2:5432:*:barman:barmanpw
+        node1:5432:*:streaming_barman:barmanpw
+        node2:5432:*:streaming_barman:barmanpw
+      BARMAN_WAIT_SECONDS: 120
+    volumes:
+      - ../barman/barman.conf:/etc/barman.conf:ro
+      - ./config/pgaf-demo.conf:/etc/barman.d/pgaf-demo.conf:ro
+      - barman-data:/var/lib/barman
+      - barman-log:/var/log/barman
+
+networks:
+  pgaf-net:
+    name: pg-ha-pgaf-net
+    driver: bridge
+
+volumes:
+  monitor-data:
+  node1-data:
+  node2-data:
+  barman-data:
+  barman-log:

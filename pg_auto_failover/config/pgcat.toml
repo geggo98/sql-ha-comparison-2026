@@ -1,0 +1,67 @@
+# pgcat-Konfiguration fuer die pg_auto_failover-Demo (Template).
+#
+# Platzhalter werden vom Generator-Script ersetzt:
+#   {{PRIMARY}}  -> aktueller Primary-Host (node1 oder node2)
+#   {{REPLICA}}  -> aktuelle Replica
+#
+# Pools / Datenbanken aus Client-Sicht:
+#   app_rw   -> nur Primary
+#   app_ro   -> nur Replica
+#
+# Connect:
+#   postgresql://app:app@localhost:6432/app_rw    (Writes)
+#   postgresql://app:app@localhost:6432/app_ro    (Reads)
+
+[general]
+host = "0.0.0.0"
+port = 6432
+admin_username = "pgcat_admin"
+admin_password = "pgcat_admin"
+worker_threads = 2
+healthcheck_timeout = 2000
+healthcheck_delay = 5000
+shutdown_timeout = 5000
+ban_time = 15
+log_client_connections = false
+log_client_disconnections = false
+
+# -------------------------- RW-Pool --------------------------
+[pools.app_rw]
+pool_mode = "transaction"
+default_role = "primary"
+query_parser_enabled = false
+primary_reads_enabled = true
+
+[pools.app_rw.users.0]
+username = "app"
+password = "app"
+pool_size = 20
+min_pool_size = 1
+statement_timeout = 0
+
+[pools.app_rw.shards.0]
+servers = [
+    ["node1", 5432, "primary"],
+]
+database = "appdb"
+
+# -------------------------- RO-Pool --------------------------
+[pools.app_ro]
+pool_mode = "transaction"
+load_balancing_mode = "random"
+default_role = "replica"
+query_parser_enabled = false
+primary_reads_enabled = false
+
+[pools.app_ro.users.0]
+username = "app"
+password = "app"
+pool_size = 20
+min_pool_size = 1
+statement_timeout = 0
+
+[pools.app_ro.shards.0]
+servers = [
+    ["node2", 5432, "replica"],
+]
+database = "appdb"

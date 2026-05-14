@@ -1,0 +1,21 @@
+FROM postgres:17-bookworm
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+        ca-certificates curl gnupg lsb-release \
+        postgresql-17-auto-failover \
+        barman-cli barman-cli-cloud \
+        iproute2 procps tini less jq \
+ && rm -rf /var/lib/apt/lists/*
+
+# pg_autoctl liegt unter /usr/lib/postgresql/17/bin -- in PATH muessen wir es ggf. expose
+ENV PATH="/usr/lib/postgresql/17/bin:${PATH}"
+
+COPY entrypoint.sh /entrypoint.sh
+RUN chmod 0755 /entrypoint.sh
+
+USER postgres
+EXPOSE 5432
+ENTRYPOINT ["/usr/bin/tini", "--", "/entrypoint.sh"]
