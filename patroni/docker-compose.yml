@@ -1,0 +1,244 @@
+name: pg-ha-patroni
+
+services:
+  etcd1: &etcd-base
+    image: quay.io/coreos/etcd:v3.5.21
+    restart: unless-stopped
+    networks: [patroni-net]
+    environment:
+      ETCD_LOG_LEVEL: info
+      ETCD_DATA_DIR: /etcd-data
+      ETCD_LISTEN_CLIENT_URLS: http://0.0.0.0:2379
+      ETCD_LISTEN_PEER_URLS: http://0.0.0.0:2380
+      ETCD_INITIAL_CLUSTER_TOKEN: pg-demo-token
+      ETCD_INITIAL_CLUSTER_STATE: new
+      ETCD_INITIAL_CLUSTER: "etcd1=http://etcd1:2380,etcd2=http://etcd2:2380,etcd3=http://etcd3:2380"
+      ETCD_NAME: etcd1
+      ETCD_ADVERTISE_CLIENT_URLS: http://etcd1:2379
+      ETCD_INITIAL_ADVERTISE_PEER_URLS: http://etcd1:2380
+    container_name: pg-ha-patroni-etcd1
+    ports: ["23791:2379"]
+    volumes: [etcd1-data:/etcd-data]
+
+  etcd2:
+    <<: *etcd-base
+    container_name: pg-ha-patroni-etcd2
+    environment:
+      ETCD_LOG_LEVEL: info
+      ETCD_DATA_DIR: /etcd-data
+      ETCD_LISTEN_CLIENT_URLS: http://0.0.0.0:2379
+      ETCD_LISTEN_PEER_URLS: http://0.0.0.0:2380
+      ETCD_INITIAL_CLUSTER_TOKEN: pg-demo-token
+      ETCD_INITIAL_CLUSTER_STATE: new
+      ETCD_INITIAL_CLUSTER: "etcd1=http://etcd1:2380,etcd2=http://etcd2:2380,etcd3=http://etcd3:2380"
+      ETCD_NAME: etcd2
+      ETCD_ADVERTISE_CLIENT_URLS: http://etcd2:2379
+      ETCD_INITIAL_ADVERTISE_PEER_URLS: http://etcd2:2380
+    ports: ["23792:2379"]
+    volumes: [etcd2-data:/etcd-data]
+
+  etcd3:
+    <<: *etcd-base
+    container_name: pg-ha-patroni-etcd3
+    environment:
+      ETCD_LOG_LEVEL: info
+      ETCD_DATA_DIR: /etcd-data
+      ETCD_LISTEN_CLIENT_URLS: http://0.0.0.0:2379
+      ETCD_LISTEN_PEER_URLS: http://0.0.0.0:2380
+      ETCD_INITIAL_CLUSTER_TOKEN: pg-demo-token
+      ETCD_INITIAL_CLUSTER_STATE: new
+      ETCD_INITIAL_CLUSTER: "etcd1=http://etcd1:2380,etcd2=http://etcd2:2380,etcd3=http://etcd3:2380"
+      ETCD_NAME: etcd3
+      ETCD_ADVERTISE_CLIENT_URLS: http://etcd3:2379
+      ETCD_INITIAL_ADVERTISE_PEER_URLS: http://etcd3:2380
+    ports: ["23793:2379"]
+    volumes: [etcd3-data:/etcd-data]
+
+  pg1: &pg-base
+    build:
+      context: .
+      dockerfile: Dockerfile.patroni
+    image: pg-ha/patroni-pg17:local
+    restart: unless-stopped
+    container_name: pg-ha-patroni-pg1
+    hostname: pg1
+    depends_on:
+      etcd1: { condition: service_started }
+      etcd2: { condition: service_started }
+      etcd3: { condition: service_started }
+    networks: [patroni-net]
+    environment:
+      PATRONI_SCOPE: pg-demo
+      PATRONI_NAMESPACE: /pg-demo/
+      PATRONI_LOG_LEVEL: INFO
+      PATRONI_RESTAPI_LISTEN: "0.0.0.0:8008"
+      PATRONI_POSTGRESQL_LISTEN: "0.0.0.0:5432"
+      PATRONI_POSTGRESQL_DATA_DIR: "/var/lib/postgresql/data/pgdata"
+      PATRONI_REPLICATION_USERNAME: replicator
+      PATRONI_REPLICATION_PASSWORD: replpw
+      PATRONI_SUPERUSER_USERNAME: postgres
+      PATRONI_SUPERUSER_PASSWORD: postgres
+      PATRONI_REWIND_USERNAME: postgres
+      PATRONI_REWIND_PASSWORD: postgres
+      PATRONI_ETCD3_HOSTS: "etcd1:2379,etcd2:2379,etcd3:2379"
+      PGDATA: /var/lib/postgresql/data/pgdata
+      PATRONI_NAME: pg1
+      PATRONI_RESTAPI_CONNECT_ADDRESS: "pg1:8008"
+      PATRONI_POSTGRESQL_CONNECT_ADDRESS: "pg1:5432"
+    ports:
+      - "54321:5432"
+      - "8081:8008"
+    volumes:
+      - ./config/patroni.yml:/etc/patroni.yml:ro
+      - ./config/post_bootstrap.sh:/etc/post_bootstrap.sh:ro
+      - pg1-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8008/health"]
+      interval: 5s
+      retries: 30
+      start_period: 30s
+
+  pg2:
+    <<: *pg-base
+    container_name: pg-ha-patroni-pg2
+    hostname: pg2
+    environment:
+      PATRONI_SCOPE: pg-demo
+      PATRONI_NAMESPACE: /pg-demo/
+      PATRONI_LOG_LEVEL: INFO
+      PATRONI_RESTAPI_LISTEN: "0.0.0.0:8008"
+      PATRONI_POSTGRESQL_LISTEN: "0.0.0.0:5432"
+      PATRONI_POSTGRESQL_DATA_DIR: "/var/lib/postgresql/data/pgdata"
+      PATRONI_REPLICATION_USERNAME: replicator
+      PATRONI_REPLICATION_PASSWORD: replpw
+      PATRONI_SUPERUSER_USERNAME: postgres
+      PATRONI_SUPERUSER_PASSWORD: postgres
+      PATRONI_REWIND_USERNAME: postgres
+      PATRONI_REWIND_PASSWORD: postgres
+      PATRONI_ETCD3_HOSTS: "etcd1:2379,etcd2:2379,etcd3:2379"
+      PGDATA: /var/lib/postgresql/data/pgdata
+      PATRONI_NAME: pg2
+      PATRONI_RESTAPI_CONNECT_ADDRESS: "pg2:8008"
+      PATRONI_POSTGRESQL_CONNECT_ADDRESS: "pg2:5432"
+    ports:
+      - "54322:5432"
+      - "8082:8008"
+    volumes:
+      - ./config/patroni.yml:/etc/patroni.yml:ro
+      - ./config/post_bootstrap.sh:/etc/post_bootstrap.sh:ro
+      - pg2-data:/var/lib/postgresql/data
+
+  pg3:
+    <<: *pg-base
+    container_name: pg-ha-patroni-pg3
+    hostname: pg3
+    environment:
+      PATRONI_SCOPE: pg-demo
+      PATRONI_NAMESPACE: /pg-demo/
+      PATRONI_LOG_LEVEL: INFO
+      PATRONI_RESTAPI_LISTEN: "0.0.0.0:8008"
+      PATRONI_POSTGRESQL_LISTEN: "0.0.0.0:5432"
+      PATRONI_POSTGRESQL_DATA_DIR: "/var/lib/postgresql/data/pgdata"
+      PATRONI_REPLICATION_USERNAME: replicator
+      PATRONI_REPLICATION_PASSWORD: replpw
+      PATRONI_SUPERUSER_USERNAME: postgres
+      PATRONI_SUPERUSER_PASSWORD: postgres
+      PATRONI_REWIND_USERNAME: postgres
+      PATRONI_REWIND_PASSWORD: postgres
+      PATRONI_ETCD3_HOSTS: "etcd1:2379,etcd2:2379,etcd3:2379"
+      PGDATA: /var/lib/postgresql/data/pgdata
+      PATRONI_NAME: pg3
+      PATRONI_RESTAPI_CONNECT_ADDRESS: "pg3:8008"
+      PATRONI_POSTGRESQL_CONNECT_ADDRESS: "pg3:5432"
+    ports:
+      - "54323:5432"
+      - "8083:8008"
+    volumes:
+      - ./config/patroni.yml:/etc/patroni.yml:ro
+      - ./config/post_bootstrap.sh:/etc/post_bootstrap.sh:ro
+      - pg3-data:/var/lib/postgresql/data
+
+  haproxy:
+    image: haproxy:lts-alpine
+    container_name: pg-ha-patroni-haproxy
+    restart: unless-stopped
+    depends_on:
+      pg1: { condition: service_started }
+      pg2: { condition: service_started }
+      pg3: { condition: service_started }
+    volumes:
+      - ./config/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    networks: [patroni-net]
+    ports:
+      - "55400:5000"
+      - "55401:5001"
+      - "57000:7000"
+
+  patroni-init:
+    image: postgres:17-bookworm
+    container_name: pg-ha-patroni-init
+    depends_on:
+      haproxy: { condition: service_started }
+    networks: [patroni-net]
+    restart: "no"
+    environment:
+      PGPASSWORD: app
+    entrypoint:
+      - bash
+      - -c
+      - |
+        set -euo pipefail
+        echo "[patroni-init] warte bis Cluster-Bootstrap fertig ist (appdb erreichbar)"
+        export PGCONNECT_TIMEOUT=2
+        for i in $$(seq 1 90); do
+            if psql -h haproxy -p 5000 -U app -d appdb -tAc 'select 1' >/dev/null 2>&1; then
+                echo "[patroni-init] appdb antwortet"
+                exit 0
+            fi
+            sleep 2
+        done
+        echo "[patroni-init] appdb nach 180s nicht erreichbar"; exit 1
+
+  barman:
+    build:
+      context: ../barman
+      dockerfile: Dockerfile
+    image: pg-ha/barman-pg17:local
+    container_name: pg-ha-patroni-barman
+    restart: unless-stopped
+    depends_on:
+      patroni-init: { condition: service_completed_successfully }
+    environment:
+      BARMAN_SERVER_NAME: pg-demo
+      BARMAN_CONNINFO: "host=haproxy port=5000 user=barman dbname=postgres application_name=barman_cmd"
+      BARMAN_STREAMING_CONNINFO: "host=pg1,pg2,pg3 port=5432 user=streaming_barman dbname=replication application_name=barman target_session_attrs=read-write"
+      BARMAN_PGPASS_CONTENT: |
+        haproxy:5000:*:barman:barmanpw
+        pg1:5432:*:streaming_barman:barmanpw
+        pg2:5432:*:streaming_barman:barmanpw
+        pg3:5432:*:streaming_barman:barmanpw
+        pg1:5432:*:barman:barmanpw
+        pg2:5432:*:barman:barmanpw
+        pg3:5432:*:barman:barmanpw
+      BARMAN_WAIT_SECONDS: 120
+    volumes:
+      - ../barman/barman.conf:/etc/barman.conf:ro
+      - ./config/pg-demo.conf:/etc/barman.d/pg-demo.conf:ro
+      - barman-data:/var/lib/barman
+      - barman-log:/var/log/barman
+    networks: [patroni-net]
+
+networks:
+  patroni-net:
+    name: pg-ha-patroni-net
+    driver: bridge
+
+volumes:
+  etcd1-data:
+  etcd2-data:
+  etcd3-data:
+  pg1-data:
+  pg2-data:
+  pg3-data:
+  barman-data:
+  barman-log:

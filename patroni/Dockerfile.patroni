@@ -1,0 +1,28 @@
+FROM postgres:17-bookworm
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+        ca-certificates curl gnupg lsb-release \
+        python3 python3-pip python3-venv python3-psycopg2 \
+        barman-cli barman-cli-cloud \
+        iproute2 procps tini less jq \
+ && rm -rf /var/lib/apt/lists/*
+
+# Patroni 4.1.x mit etcd3-Support in eigenes venv (vermeidet Konflikte mit System-Python)
+RUN python3 -m venv /opt/patroni \
+ && /opt/patroni/bin/pip install --no-cache-dir --upgrade pip \
+ && /opt/patroni/bin/pip install --no-cache-dir "patroni[etcd3]==4.1.3" "psycopg[binary]>=3.2"
+
+ENV PATH="/opt/patroni/bin:${PATH}"
+
+# patronictl steht damit auf $PATH zur Verfuegung.
+
+COPY entrypoint.sh /entrypoint.sh
+RUN chmod 0755 /entrypoint.sh
+
+# Patroni laeuft als User postgres (PG-Daten gehoeren ihm).
+USER postgres
+EXPOSE 5432 8008
+ENTRYPOINT ["/usr/bin/tini", "--", "/entrypoint.sh"]

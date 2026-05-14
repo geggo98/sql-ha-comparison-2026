@@ -1,0 +1,91 @@
+# Gemeinsame Patroni-Config. Node-Identitaet kommt komplett ueber ENV (siehe compose).
+# Patroni mappt PATRONI_* env-vars auf die entsprechenden YAML-Pfade.
+
+scope: pg-demo
+namespace: /pg-demo/
+
+restapi:
+  listen: 0.0.0.0:8008
+  # connect_address wird per ENV PATRONI_RESTAPI_CONNECT_ADDRESS gesetzt
+
+etcd3:
+  hosts:
+    - etcd1:2379
+    - etcd2:2379
+    - etcd3:2379
+  protocol: http
+
+bootstrap:
+  # Wird einmalig beim ersten Cluster-Setup angewandt.
+  dcs:
+    ttl: 30
+    loop_wait: 10
+    retry_timeout: 10
+    maximum_lag_on_failover: 1048576
+    failsafe_mode: true
+    synchronous_mode: true
+    synchronous_mode_strict: false
+    slots:
+      barman:
+        type: physical
+    postgresql:
+      use_pg_rewind: true
+      use_slots: true
+      parameters:
+        wal_level: replica
+        hot_standby: "on"
+        max_wal_senders: 10
+        max_replication_slots: 10
+        wal_log_hints: "on"
+        # WAL-Backup via Streaming (pg_receivewal in Barman) + persistenter Slot.
+        # Kein archive_command noetig - das ist Barmans 'streaming-only'-Modus.
+        archive_mode: "off"
+        log_min_duration_statement: 500
+        shared_preload_libraries: "pg_stat_statements"
+
+  initdb:
+    - encoding: UTF8
+    - data-checksums
+
+  pg_hba:
+    - host    replication     replicator      0.0.0.0/0  scram-sha-256
+    - host    replication     streaming_barman 0.0.0.0/0 scram-sha-256
+    - host    all             barman          0.0.0.0/0  scram-sha-256
+    - host    all             all             0.0.0.0/0  scram-sha-256
+    - local   all             all                        trust
+    - host    all             all             127.0.0.1/32 trust
+
+  post_bootstrap: /etc/post_bootstrap.sh
+
+postgresql:
+  listen: 0.0.0.0:5432
+  data_dir: /var/lib/postgresql/data/pgdata
+  bin_dir: /usr/lib/postgresql/17/bin
+  pgpass: /tmp/pgpass
+  authentication:
+    superuser:
+      username: postgres
+      password: postgres
+    replication:
+      username: replicator
+      password: replpw
+    rewind:
+      username: postgres
+      password: postgres
+  parameters:
+    unix_socket_directories: "/var/run/postgresql,/tmp"
+
+  create_replica_methods:
+    - basebackup
+  basebackup:
+    checkpoint: fast
+    max-rate: 100M
+
+tags:
+  nofailover: false
+  noloadbalance: false
+  clonefrom: false
+  nosync: false
+
+watchdog:
+  mode: off
