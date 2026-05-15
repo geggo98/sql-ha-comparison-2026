@@ -1,7 +1,13 @@
 # pg-ha-client
 
-CLI fuer beide Demo-Stacks. Schreiben, lesen, Failover messen, synchronous-Replication
-beobachten.
+CLI fuer alle drei Demo-Stacks. Schreiben, lesen, Failover messen,
+synchronous-Replication beobachten, Galera-Brute-Force-Aborts triggern.
+
+> Begriffsdefinitionen (libpq, DSN, `target_session_attrs`, RW/RO, Pool, WAL/LSN,
+> BFA, TOI, wsrep, garbd …) →
+> [REPORT_HA_2026.md §Kernbegriffe](../REPORT_HA_2026.md#kernbegriffe--glossar).
+> Retry-Pattern-Details (Exponential Backoff + Jitter, ProxySQL-Retry-Falle) →
+> [REPORT §VI/Retry-Patterns](../REPORT_HA_2026.md#retry-patterns-für-galera-deadlocks).
 
 ## Architektur
 
@@ -13,14 +19,19 @@ graph LR
         r["app read — SELECT-Loop, zeigt Backend-Node"]
         f["app failover-test — misst Recovery-Zeit"]
         s["app sync-probe — synchronous_commit-Levels"]
+        gw["app galera-write / galera-read"]
+        gf["app galera-failover-test"]
+        gb["app galera-bfa — Brute-Force-Abort + Retry-Histogram"]
     end
-    cli -->|"DSN → :55400 / :55401"| patroni["Patroni-Demo<br/>(HAProxy als LB)"]
-    cli -->|"DSN → :6432 app_rw / app_ro"| pgaf["pg_auto_failover-Demo<br/>(pgcat als LB)"]
+    cli -->|"postgresql:// :55400 / :55401"| patroni["Patroni-Demo<br/>(HAProxy als LB)"]
+    cli -->|"postgresql:// :6432 app_rw / app_ro"| pgaf["pg_auto_failover-Demo<br/>(pgcat als LB)"]
+    cli -->|"mysql:// :33060 / :33070"| galera["Galera-Demo<br/>(HAProxy + clustercheck)"]
 ```
 
-Alle vier Subkommandos sprechen denselben `connect`-Helfer
-(`src/pg_ha_client/connect.py`) an: libpq-DSN, `connect_timeout`-Default,
-automatischer Reconnect, `prepare_threshold=None` (siehe [Glossar](#glossar)).
+PG-Kommandos sprechen `src/pg_ha_client/connect.py` (libpq, `connect_timeout`,
+`prepare_threshold=None` für pgcat-Kompat). Galera-Kommandos sprechen
+`src/pg_ha_client/galera.py` (PyMySQL, Errno-1213/1205-Retry mit exponentiellem
+Backoff + Jitter — Pattern wie im Report dokumentiert).
 
 ## Setup
 
@@ -38,18 +49,23 @@ uv sync             # legt .venv an und installiert psycopg, click, rich
 
 ```bash
 uv run app --help
-uv run app write   --help
-uv run app read    --help
-uv run app failover-test --help
-uv run app sync-probe    --help
+uv run app write               --help   # Postgres INSERT-Loop
+uv run app read                --help   # Postgres SELECT-Loop
+uv run app failover-test       --help   # Downtime-Messung (PG)
+uv run app sync-probe          --help   # synchronous_commit-Levels (PG)
+uv run app galera-write        --help   # Galera INSERT-Loop, Retry auf 1213/1205
+uv run app galera-read         --help   # Galera SELECT-Loop, opt. wsrep_sync_wait
+uv run app galera-failover-test --help  # Downtime-Messung (Galera)
+uv run app galera-bfa          --help   # Brute-Force-Abort + Retry-Histogram
 ```
 
-Die `--dsn` Option respektiert die Umgebungsvariable `PG_HA_DSN`.
+Die `--dsn` Option respektiert `PG_HA_DSN` (PG-Kommandos) bzw. `PG_HA_GALERA_DSN` (Galera-Kommandos).
 
 ## Typische DSNs
 
-Begriffe (DSN, `target_session_attrs`, RW/RO, Multi-Host …) sind im
-[Glossar](#glossar) am Ende erklaert.
+Begriffe (DSN, `target_session_attrs`, RW/RO, Multi-Host …) →
+[REPORT §Kernbegriffe](../REPORT_HA_2026.md#kernbegriffe--glossar) und
+[REPORT §Multi-Host JDBC-URLs vs Proxy](../REPORT_HA_2026.md#multi-host-jdbc-urls-vs-proxy).
 
 ### Patroni-Demo (HAProxy als LB)
 
@@ -83,6 +99,26 @@ uv run app read --dsn "postgresql://app:app@localhost:6432/app_ro"
 uv run app write --dsn "postgresql://app:app@localhost:55431,localhost:55432/appdb?target_session_attrs=read-write&connect_timeout=2"
 ```
 
+### Galera-Demo (HAProxy + clustercheck)
+
+HAProxy markiert via clustercheck nur den `wsrep_local_state=SYNCED`-Node als
+Writer (Single-Writer-Pattern); Reader-Pool ist round-robin auf alle SYNCED-Nodes.
+
+```bash
+# Writes (Writer-Frontend, HAProxy filtert via clustercheck-Probe)
+uv run app galera-write --dsn "mysql://app:app@localhost:33060/appdb"
+
+# Reads (Reader-Frontend)
+uv run app galera-read  --dsn "mysql://app:app@localhost:33070/appdb"
+
+# Reads mit Read-Causality (verhindert Stale Reads, kostet Latenz)
+uv run app galera-read  --wsrep-sync-wait --dsn "mysql://app:app@localhost:33070/appdb"
+
+# Direkter Node-Zugriff (für Scenario L / BFA bewusst HAProxy umgehen)
+uv run app galera-write --dsn "mysql://app:app@localhost:33061/appdb"   # node1
+uv run app galera-write --dsn "mysql://app:app@localhost:33062/appdb"   # node2
+```
+
 ## Beispiel: Failover messen
 
 Terminal 1:
@@ -100,17 +136,17 @@ Terminal 2 (Demo-Verzeichnis):
 
 Erwartete Ausgabe in Terminal 1: `Failure ... Recovered nach 8.4s -> jetzt 172.20.0.X:5432`.
 
-## Glossar
+## Beispiel: Brute-Force-Abort messen (Galera)
 
-| Begriff | Bedeutung |
-|---|---|
-| **libpq** | Offizielle PostgreSQL-C-Client-Bibliothek. `psycopg` (der Treiber dieser CLI) baut darauf auf, daher gelten alle libpq-Verbindungsoptionen. |
-| **DSN** | *Data Source Name* — der Verbindungsstring, z. B. `postgresql://app:app@host:5432/db?param=wert`. |
-| **Multi-Host-DSN** | Mehrere `host:port`-Paare im DSN (`host=h1,h2,h3`). libpq probiert sie der Reihe nach durch — damit kann der Client ohne LB selbst ein Failover finden. |
-| **`target_session_attrs`** | libpq-Parameter, der filtert, *welcher* der Multi-Hosts genommen wird: `read-write` = nur ein Knoten, der schreiben kann (Primary), `any` = beliebiger erreichbarer Knoten, `read-only` = bevorzugt Replica. |
-| **RW- / RO-Endpoint** | Read-Write- bzw. Read-Only-Zugang. Writes muessen auf den Primary, Reads duerfen auch auf eine Replica. In der Patroni-Demo sind das zwei HAProxy-Ports, in der pg_auto_failover-Demo zwei pgcat-Pools. |
-| **LB** | Load Balancer. Hier: HAProxy (Patroni-Demo) bzw. pgcat (pg_auto_failover-Demo). Verteilt Verbindungen und kennt die Rolle der Backends. |
-| **REST-Check / httpchk** | HAProxy fragt Patronis REST-API (`GET /primary` bzw. `/replica`) ab, um zu entscheiden, welches Backend gerade Primary/Replica ist. |
-| **Pool** | pgcat-Begriff: eine benannte Server-Gruppe. Aus Client-Sicht ist der Pool-Name der „Datenbankname" im DSN (`app_rw`, `app_ro`). |
-| **Prepared Statement** | Server-seitig vorbereitete Query. Diese CLI deaktiviert sie (`prepare_threshold=None`), weil pgcats Transaction-Pooling Server-Verbindungen zwischen Client-Transaktionen multiplext und vorbereitete Statements dann „verschwinden". |
-| **WAL / LSN** | *Write-Ahead Log* — die Änderungs-Sequenz von PostgreSQL. Die *Log Sequence Number* ist die Position darin; `failover-test` und `sync-probe` zeigen darauf basierende Lag-Werte. |
+```bash
+# Galera-Stack hochfahren
+cd ../galera && docker compose up -d --build && ./scripts/status.sh
+
+# Hot-Row-Workload auf zwei Nodes parallel
+uv run app galera-bfa --duration 30 --workers 8
+```
+
+Erwartung: Output zeigt pro Worker `successes / retries (1213) / retries (1205) /
+errors`, plus Retry-Histogramm und Throughput nach Retry-Loop. Hintergrund →
+[REPORT §IV/BFAs](../REPORT_HA_2026.md#brute-force-aborts-bfas) und
+[REPORT §VI/Retry-Patterns](../REPORT_HA_2026.md#retry-patterns-für-galera-deadlocks).

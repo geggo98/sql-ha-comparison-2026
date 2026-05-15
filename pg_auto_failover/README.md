@@ -1,9 +1,10 @@
 # pg_auto_failover-Demo (PostgreSQL 17 + Monitor + pgcat + Barman)
 
-Schlanke HA-Lösung im "2 Datennodes + Monitor"-Pattern: pg_auto_failover 2.2
-übernimmt Bootstrap, Leader-Election und WAL-Replikation. Der Monitor selbst
-ist ein eigener Postgres mit der `pgautofailover`-Extension. pgcat dient als
-LB mit getrenntem RW- und RO-Pool. Barman 3.x macht streaming-Backups.
+pg_auto_failover 2.2 + Monitor (eigener PG mit `pgautofailover`-Extension) +
+pgcat + Barman 3.x.
+
+> Architektur, Monitor-SPOF-Designbegründung, State Machine, Microsoft-Maintenance-Status →
+> [REPORT_HA_2026.md §pg_auto_failover 2.2](../REPORT_HA_2026.md#pg_auto_failover-22--die-simple-alternative).
 
 ## Topologie
 
@@ -182,7 +183,9 @@ docker compose start node2
 
 pg_auto_failover setzt `synchronous_standby_names` automatisch neu, sobald der
 Standby weg ist. Der **Default** dieses Tools ist `synchronous_mode_strict =
-false` analog — Writes laufen weiter, mit dem dokumentierten Datenverlust-Risiko bei gleichzeitigem Primary-Crash.
+false` analog — Writes laufen weiter, mit dokumentiertem Datenverlust-Risiko bei
+gleichzeitigem Primary-Crash →
+[REPORT §Synchronous Replication](../REPORT_HA_2026.md#synchronous-replication).
 
 ---
 
@@ -203,7 +206,9 @@ docker compose start node<gekillter primary>     # alter Primary kommt zurueck
 ```
 
 Wichtige Beobachtung: der Monitor ist ein bewusster SPOF, beeinflusst aber
-**nicht** die laufende DB - nur Auto-Failover wird suspendiert.
+**nicht** die laufende DB — nur Auto-Failover wird suspendiert. Microsofts
+Designbegründung („distributed consensus oder Monitor leicht ersetzbar") →
+[REPORT §pg_auto_failover 2.2](../REPORT_HA_2026.md#pg_auto_failover-22--die-simple-alternative).
 
 ---
 

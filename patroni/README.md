@@ -1,8 +1,11 @@
 # Patroni-Demo (PostgreSQL 17 + etcd-Quorum + HAProxy + Barman)
 
-Vollwertige HA-Lösung im idiomatischen Setup: Patroni 4.1 für Leader-Election und
-DB-Lifecycle, etcd 3.5 als DCS mit echtem 3-Knoten-Quorum, HAProxy als TCP-LB
-mit Patroni-REST-API-Health-Checks, Barman 3.x für streaming-Backups und PITR.
+Patroni 4.1 + etcd-3-Knoten-Quorum + HAProxy + Barman 3.x.
+
+> Architektur, Trade-offs, failsafe_mode-Details, Bugs (Issue #2625 etc.),
+> Sync-Replication-Pathologien, Backup-Empfehlung →
+> [REPORT_HA_2026.md §Patroni 4.1.3](../REPORT_HA_2026.md#patroni-413--der-de-facto-standard)
+> und [§Synchronous Replication](../REPORT_HA_2026.md#synchronous-replication).
 
 ## Topologie
 
@@ -148,6 +151,8 @@ docker compose start pg2        # rejoint nach kurzer Zeit
 
 Beachte: weil `synchronous_mode_strict: false` ist, blockiert ein Verlust beider
 sync candidates **nicht** alle Writes - Patroni faellt auf async zurueck.
+Datenverlust-Risiko bei gleichzeitigem Primary-Ausfall →
+[REPORT §Synchronous Replication](../REPORT_HA_2026.md#synchronous-replication).
 
 ---
 
@@ -166,6 +171,8 @@ Während der Writer läuft solltest du beobachten:
 - 1 etcd weg: keinerlei Auswirkung.
 - 2 etcd weg: keine Auswirkung dank failsafe_mode (das ist der ganze Witz).
 - 3 etcd weg: Writer sieht Fehler. `patronictl list` zeigt eventuell keinen Leader mehr.
+
+Mechanik, Edge-Case-Issue #2625 und 4.0.x-Fix → [REPORT §Failsafe Mode](../REPORT_HA_2026.md#failsafe-mode-seit-patroni-30).
 
 ---
 
@@ -203,6 +210,10 @@ docker compose start pg2 pg3
 ```
 
 Wer `synchronous_mode_strict: true` testen will, kann in `config/patroni.yml` umstellen, dann auf einem Node `patronictl edit-config` ausführen — Writes blockieren dann komplett, wenn kein sync Standby vorhanden ist.
+
+> Auch `synchronous_mode_strict: true` schließt nicht 100% Read-Committed-Violations
+> bei Client-Disconnect-im-Commit (Bin Wang Jepsen-Test, 12/2024) →
+> [REPORT §Jepsen Patroni](../REPORT_HA_2026.md#bin-wang-jepsen-test-auf-patroni-02-dezember-2024).
 
 ---
 
