@@ -51,8 +51,20 @@
       settings.configuration = {
         # Lange Tabellenzeilen / Code-Beispiele tolerieren.
         MD013 = false;
+        # Mehrfach gleicher Heading (z. B. "Kubernetes Operators" in
+        # mehreren Stack-Abschnitten des Reports).
+        MD024 = false;
+        # Blank-Lines um Fenced Code Blocks - im laufenden Fliesstext
+        # bewusst kompakt gehalten.
+        MD031 = false;
+        # Blank-Lines um Listen - dito.
+        MD032 = false;
         # HTML in Markdown erlauben (<br>, <kbd>, ...).
         MD033 = false;
+        # Bold als Pseudo-Heading (Report nutzt "**Setup:**" als Label).
+        MD036 = false;
+        # Fenced Code ohne Sprachangabe (gemischte Pseudo-Code-Blocks).
+        MD040 = false;
         # Erste Zeile muss kein H1 sein (Nicht-Standard-Layout in Sub-READMEs).
         MD041 = false;
         # Kompakte Tabellen-Trenner (|---|---|) sind bewusst gewaehlt.
