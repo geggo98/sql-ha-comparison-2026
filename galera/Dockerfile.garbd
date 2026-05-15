@@ -1,14 +1,24 @@
-FROM debian:bookworm-slim
+FROM ubuntu:24.04
 
 ENV DEBIAN_FRONTEND=noninteractive
 
-# galera-arbitrator-4 enthält /usr/bin/garbd. Kein mariadb-server nötig.
+# galera-arbitrator-4 muss zur gleichen Galera-Version passen wie der Cluster
+# (mariadb:11.4 nutzt galera-4 26.4.25). Ubuntus universe-Paket ist 26.4.16
+# (gcs_proto_ver 5) - das schlaegt mit "Group requested gcs_proto_ver 6,
+# max supported 5" fehl. Daher das MariaDB-Repo nutzen.
+#
+# hadolint ignore=DL3008,DL3009
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
-        galera-arbitrator-4 ca-certificates tini \
+        ca-certificates curl gnupg tini \
+ && curl -fsS https://archive.mariadb.org/PublicKey | gpg --dearmor -o /usr/share/keyrings/mariadb.gpg \
+ && echo "deb [signed-by=/usr/share/keyrings/mariadb.gpg] https://archive.mariadb.org/mariadb-11.4.10/repo/ubuntu/ noble main" \
+        > /etc/apt/sources.list.d/mariadb.list \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends galera-arbitrator-4 \
+ && apt-get purge -y --auto-remove curl gnupg \
  && rm -rf /var/lib/apt/lists/*
 
-# wsrep replication; garbd hält keine Daten.
 EXPOSE 4567/tcp 4567/udp
 
 ENTRYPOINT ["/usr/bin/tini", "--", "/usr/bin/garbd"]
