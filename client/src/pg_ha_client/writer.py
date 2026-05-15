@@ -66,8 +66,11 @@ def run_writer(
     reconnects = 0
     interval_s = interval_ms / 1000.0
 
-    table_skeleton = Table.grid()
-    with Live(_render_table(0, 0, 0, 0, 0, 0, 0, 0, written_by), console=console, refresh_per_second=2) as live:
+    with Live(
+        _render_table(0, 0, 0, 0, 0, 0, 0, 0, written_by),
+        console=console,
+        refresh_per_second=2,
+    ) as live:
         while time.monotonic() < deadline:
             t0 = time.monotonic()
             try:
@@ -111,14 +114,17 @@ def run_writer(
                 )
                 live.update(
                     _render_table(
-                        elapsed=now - (deadline - duration) if duration > 0 else now - last_report,
+                        elapsed=now - (deadline - duration)
+                        if duration > 0
+                        else now - last_report,
                         rps=rps,
                         p50=p50,
                         p95=p95,
                         total_rows=total_rows,
                         total_errors=total_errors,
                         reconnects=reconnects,
-                        downtime=total_downtime + (now - downtime_start if downtime_start else 0),
+                        downtime=total_downtime
+                        + (now - downtime_start if downtime_start else 0),
                         written_by=written_by,
                     )
                 )

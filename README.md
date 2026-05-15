@@ -9,6 +9,7 @@ deinem Leitfaden, plus eine gemeinsame Python-CLI zum Stress-Testen.
 | [`pg_auto_failover/`](./pg_auto_failover/README.md) | pgcat (RW/RO-Pools) | Monitor (eigener PG) | ~15-30 s | niedrig |
 
 Beide Stacks:
+
 - nutzen **PostgreSQL 17** (PG 18 ist GA seit 25.09.2025; AIO-Risiko gemeiden).
 - haben **Barman 3.x** als 4. Service für streaming-Backups + PITR-Drill.
 - erlauben dieselbe Liste Failure-Szenarien (Primary-Crash, Replica-Crash,
@@ -46,7 +47,7 @@ Für die pg_auto_failover-Demo analog `cd pg_auto_failover && docker compose up 
 
 ## Verzeichnis-Layout
 
-```
+```text
 .
 ├── README.md            (diese Datei)
 ├── devenv.nix           dev-Tools auf dem Host
@@ -71,7 +72,7 @@ sodass Failover-Zeit, Bedienkomfort und Verhalten unter Last direkt vergleichbar
   laufen plain.
 - **Multi-DC / Latency-Simulation** — alles auf einem Docker-Netzwerk.
 
-## Nächste Schritte 
+## Nächste Schritte
 
 1. **Heute:** beide Stacks hochfahren, A-D Szenarien durchspielen.
 2. **Diese Woche:** Failover-Zeiten mit `app failover-test` für jeden Stack in einer Tabelle festhalten.

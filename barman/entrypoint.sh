@@ -16,11 +16,11 @@ set -euo pipefail
 WAIT="${BARMAN_WAIT_SECONDS:-60}"
 
 # .pgpass fuer den User barman
-if [[ -n "${BARMAN_PGPASS_CONTENT:-}" ]]; then
-    install -o barman -g barman -m 0600 /dev/null /var/lib/barman/.pgpass
-    printf '%s\n' "${BARMAN_PGPASS_CONTENT}" > /var/lib/barman/.pgpass
-    chown barman:barman /var/lib/barman/.pgpass
-    chmod 0600 /var/lib/barman/.pgpass
+if [[ -n ${BARMAN_PGPASS_CONTENT:-} ]]; then
+	install -o barman -g barman -m 0600 /dev/null /var/lib/barman/.pgpass
+	printf '%s\n' "${BARMAN_PGPASS_CONTENT}" >/var/lib/barman/.pgpass
+	chown barman:barman /var/lib/barman/.pgpass
+	chmod 0600 /var/lib/barman/.pgpass
 fi
 
 # cron-Daemon im Vordergrund-Init starten (tini reapt Zombies)
@@ -31,13 +31,13 @@ cron
 
 # Auf Postgres warten
 echo "[barman-entrypoint] warte bis ${BARMAN_CONNINFO} antwortet (max ${WAIT}s) ..."
-deadline=$(( $(date +%s) + WAIT ))
+deadline=$(($(date +%s) + WAIT))
 until su -s /bin/bash barman -c "psql '${BARMAN_CONNINFO}' -tAc 'select 1' >/dev/null 2>&1"; do
-    if (( $(date +%s) > deadline )); then
-        echo "[barman-entrypoint] Postgres nicht erreichbar nach ${WAIT}s - fahre trotzdem fort"
-        break
-    fi
-    sleep 1
+	if (($(date +%s) > deadline)); then
+		echo "[barman-entrypoint] Postgres nicht erreichbar nach ${WAIT}s - fahre trotzdem fort"
+		break
+	fi
+	sleep 1
 done
 
 # Replication-Slot anlegen (idempotent: meckert nur wenn schon vorhanden)

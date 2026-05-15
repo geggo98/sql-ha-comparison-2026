@@ -29,7 +29,9 @@ def run_failover_test(
 
     initial = probe_server(box.conn)  # type: ignore[arg-type]
     initial_backend = f"{initial.server_addr}:{initial.server_port}"
-    console.print(f"[green]Start[/green] auf {initial_backend} (in_recovery={initial.in_recovery})")
+    console.print(
+        f"[green]Start[/green] auf {initial_backend} (in_recovery={initial.in_recovery})"
+    )
 
     deadline = time.monotonic() + duration if duration > 0 else float("inf")
     state: str = "ok"
@@ -57,7 +59,12 @@ def run_failover_test(
                     f"-> jetzt {new_backend} (in_recovery={new.in_recovery})"
                 )
                 console.print(msg)
-                events.append((time.monotonic() - start_t, f"recovered after {downtime:.2f}s on {new_backend}"))
+                events.append(
+                    (
+                        time.monotonic() - start_t,
+                        f"recovered after {downtime:.2f}s on {new_backend}",
+                    )
+                )
                 state = "ok"
                 failure_start = None
         except Exception as exc:
@@ -65,8 +72,12 @@ def run_failover_test(
             if state == "ok":
                 failure_start = time.monotonic()
                 state = "down"
-                console.print(f"[bold red]Failure[/bold red] erkannt: {exc.__class__.__name__}: {exc}")
-                events.append((time.monotonic() - start_t, f"failure: {exc.__class__.__name__}"))
+                console.print(
+                    f"[bold red]Failure[/bold red] erkannt: {exc.__class__.__name__}: {exc}"
+                )
+                events.append(
+                    (time.monotonic() - start_t, f"failure: {exc.__class__.__name__}")
+                )
             box.close()
             box.connect(attempts=1, delay=0)
         time.sleep(max(0.0, interval_s - (time.monotonic() - t0)))

@@ -1,0 +1,3 @@
+# Skripte sourcen Nachbar-Dateien ueber "$(dirname "${BASH_SOURCE[0]}")/_common.sh".
+# Diese Pfade kann ShellCheck statisch nicht aufloesen.
+disable=SC1091

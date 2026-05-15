@@ -29,7 +29,9 @@ def run_sync_probe(
             "create table if not exists sync_probe (id bigserial primary key, sync_level text, ts timestamptz default now(), latency_ms double precision)"
         )
 
-    console.print("[bold]Probe-Lauf[/bold]: schreibt mit verschiedenen synchronous_commit-Werten")
+    console.print(
+        "[bold]Probe-Lauf[/bold]: schreibt mit verschiedenen synchronous_commit-Werten"
+    )
     rows: list[tuple[str, float]] = []
     for level in SYNC_LEVELS:
         with box.conn.cursor() as cur:  # type: ignore[union-attr]
@@ -86,8 +88,18 @@ def _show_replication(box: ConnectionBox, console: Console) -> None:
         console.print(f"[red]pg_stat_replication-Read fehlgeschlagen: {exc}[/red]")
         return
 
-    t = Table(show_header=True, header_style="bold cyan", title=time.strftime("%H:%M:%S"))
-    for col in ("app", "client", "state", "sync_state", "write_lag", "flush_lag", "replay_lag"):
+    t = Table(
+        show_header=True, header_style="bold cyan", title=time.strftime("%H:%M:%S")
+    )
+    for col in (
+        "app",
+        "client",
+        "state",
+        "sync_state",
+        "write_lag",
+        "flush_lag",
+        "replay_lag",
+    ):
         t.add_column(col)
     if not data:
         t.add_row("-", "-", "-", "-", "-", "-", "-")

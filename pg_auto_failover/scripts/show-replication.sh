@@ -2,8 +2,9 @@
 source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"
 
 PRIMARY="$(current_primary)"
-if [[ -z "${PRIMARY}" ]]; then
-    echo "Kein Primary sichtbar."; exit 1
+if [[ -z ${PRIMARY} ]]; then
+	echo "Kein Primary sichtbar."
+	exit 1
 fi
 
 dc exec -T "${PRIMARY}" psql -U postgres -d postgres -x <<'SQL'

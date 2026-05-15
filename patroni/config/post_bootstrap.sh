@@ -23,8 +23,8 @@ SQL
 
 # appdb anlegen, falls noch nicht da
 psql "${DB_URL}" -v ON_ERROR_STOP=1 -tAc \
-    "select 1 from pg_database where datname='appdb'" | grep -q 1 \
-    || psql "${DB_URL}" -v ON_ERROR_STOP=1 -c "create database appdb owner app"
+	"select 1 from pg_database where datname='appdb'" | grep -q 1 ||
+	psql "${DB_URL}" -v ON_ERROR_STOP=1 -c "create database appdb owner app"
 
 # Extensions + Grants
 APPDB_URL="$(echo "${DB_URL}" | sed -E 's:/[^/?]+(\?|$):/appdb\1:')"
@@ -33,8 +33,8 @@ psql "${APPDB_URL}" -v ON_ERROR_STOP=1 -c "grant all privileges on schema public
 
 # Replication-Slot fuer Barman-WAL-Streaming (persistent, auf Primary)
 psql "${DB_URL}" -v ON_ERROR_STOP=1 -tAc \
-    "select 1 from pg_replication_slots where slot_name='barman'" | grep -q 1 \
-    || psql "${DB_URL}" -v ON_ERROR_STOP=1 -c \
-       "select pg_create_physical_replication_slot('barman')"
+	"select 1 from pg_replication_slots where slot_name='barman'" | grep -q 1 ||
+	psql "${DB_URL}" -v ON_ERROR_STOP=1 -c \
+		"select pg_create_physical_replication_slot('barman')"
 
 echo "post_bootstrap: appdb + users + slot ok"

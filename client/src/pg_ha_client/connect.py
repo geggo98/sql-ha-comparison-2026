@@ -34,7 +34,9 @@ def probe_server(conn: Connection) -> ServerInfo:
         )
 
 
-def open_conn(dsn: str, *, autocommit: bool = True, connect_timeout: int = 5) -> Connection:
+def open_conn(
+    dsn: str, *, autocommit: bool = True, connect_timeout: int = 5
+) -> Connection:
     """Oeffnet eine Verbindung. Setzt connect_timeout, falls nicht im DSN."""
     if "connect_timeout" not in dsn:
         sep = "&" if "?" in dsn else "?"

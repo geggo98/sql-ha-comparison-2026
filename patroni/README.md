@@ -29,6 +29,7 @@ graph TD
 ```
 
 Ports (host):
+
 - HAProxy RW: `localhost:55400`
 - HAProxy RO: `localhost:55401`
 - HAProxy Stats-UI: `http://localhost:57000`
@@ -58,7 +59,7 @@ beiden Replicas via `pg_basebackup`).
 
 `./scripts/status.sh` sollte am Ende so aussehen:
 
-```
+```text
 + Cluster: pg-demo --+---------+---------+----+-----------+
 | Member | Host | Role    | State   | TL | Lag in MB |
 +--------+------+---------+---------+----+-----------+
@@ -161,6 +162,7 @@ sync candidates **nicht** alle Writes - Patroni faellt auf async zurueck.
 ```
 
 Während der Writer läuft solltest du beobachten:
+
 - 1 etcd weg: keinerlei Auswirkung.
 - 2 etcd weg: keine Auswirkung dank failsafe_mode (das ist der ganze Witz).
 - 3 etcd weg: Writer sieht Fehler. `patronictl list` zeigt eventuell keinen Leader mehr.

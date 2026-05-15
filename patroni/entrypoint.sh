@@ -8,21 +8,21 @@ echo "[patroni-entrypoint] node=${PATRONI_NAME:-?} scope=${PATRONI_SCOPE:-?}"
 echo "[patroni-entrypoint] warte auf etcd-Cluster: ${ETCD_HOSTS}"
 
 # 60s timeout fuer etcd-Erreichbarkeit
-deadline=$(( $(date +%s) + 60 ))
-IFS=',' read -r -a HOSTS <<< "${ETCD_HOSTS}"
+deadline=$(($(date +%s) + 60))
+IFS=',' read -r -a HOSTS <<<"${ETCD_HOSTS}"
 ok=0
-while (( $(date +%s) < deadline )); do
-    ok=0
-    for h in "${HOSTS[@]}"; do
-        # /version endpoint ist ohne Auth abrufbar
-        if curl -fsS "http://${h}/version" >/dev/null 2>&1; then
-            ok=$(( ok + 1 ))
-        fi
-    done
-    if (( ok >= 2 )); then
-        break
-    fi
-    sleep 1
+while (($(date +%s) < deadline)); do
+	ok=0
+	for h in "${HOSTS[@]}"; do
+		# /version endpoint ist ohne Auth abrufbar
+		if curl -fsS "http://${h}/version" >/dev/null 2>&1; then
+			ok=$((ok + 1))
+		fi
+	done
+	if ((ok >= 2)); then
+		break
+	fi
+	sleep 1
 done
 echo "[patroni-entrypoint] etcd-Knoten erreichbar: ${ok}/${#HOSTS[@]}"
 

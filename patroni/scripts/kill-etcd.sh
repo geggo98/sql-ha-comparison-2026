@@ -18,24 +18,26 @@ source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"
 ACTION="${1:?usage: kill-etcd.sh <1|2|3|restart-all>}"
 
 case "${ACTION}" in
-    1)
-        docker kill -s KILL pg-ha-patroni-etcd2 >/dev/null
-        echo "etcd2 gekillt"
-        ;;
-    2)
-        docker kill -s KILL pg-ha-patroni-etcd2 pg-ha-patroni-etcd3 >/dev/null
-        echo "etcd2 und etcd3 gekillt"
-        ;;
-    3)
-        docker kill -s KILL pg-ha-patroni-etcd1 pg-ha-patroni-etcd2 pg-ha-patroni-etcd3 >/dev/null
-        echo "alle etcd-Knoten gekillt"
-        ;;
-    restart-all)
-        dc start etcd1 etcd2 etcd3
-        echo "etcd-Knoten neu gestartet"
-        ;;
-    *)
-        echo "unbekannt: ${ACTION}"; exit 2;;
+1)
+	docker kill -s KILL pg-ha-patroni-etcd2 >/dev/null
+	echo "etcd2 gekillt"
+	;;
+2)
+	docker kill -s KILL pg-ha-patroni-etcd2 pg-ha-patroni-etcd3 >/dev/null
+	echo "etcd2 und etcd3 gekillt"
+	;;
+3)
+	docker kill -s KILL pg-ha-patroni-etcd1 pg-ha-patroni-etcd2 pg-ha-patroni-etcd3 >/dev/null
+	echo "alle etcd-Knoten gekillt"
+	;;
+restart-all)
+	dc start etcd1 etcd2 etcd3
+	echo "etcd-Knoten neu gestartet"
+	;;
+*)
+	echo "unbekannt: ${ACTION}"
+	exit 2
+	;;
 esac
 
 echo

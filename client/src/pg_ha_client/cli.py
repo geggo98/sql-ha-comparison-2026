@@ -10,7 +10,9 @@ from .reader import run_reader
 from .sync_probe import run_sync_probe
 from .writer import run_writer
 
-DEFAULT_DSN = "postgresql://app:app@localhost:55400/appdb?target_session_attrs=read-write"
+DEFAULT_DSN = (
+    "postgresql://app:app@localhost:55400/appdb?target_session_attrs=read-write"
+)
 
 
 @click.group(help="PostgreSQL HA Demo-Client")
@@ -26,8 +28,12 @@ def cli() -> None:
     show_default=True,
     help="libpq-DSN. Mehrere Hosts moeglich: host=h1,h2,h3 port=5432 ... target_session_attrs=read-write",
 )
-@click.option("--duration", default=0.0, show_default=True, help="Sekunden; 0 = endlos.")
-@click.option("--interval-ms", default=50, show_default=True, help="Pause zwischen Inserts.")
+@click.option(
+    "--duration", default=0.0, show_default=True, help="Sekunden; 0 = endlos."
+)
+@click.option(
+    "--interval-ms", default=50, show_default=True, help="Pause zwischen Inserts."
+)
 @click.option("--payload-size", default=64, show_default=True, help="Bytes pro Insert.")
 def write(dsn: str, duration: float, interval_ms: int, payload_size: int) -> None:
     """Schreibt fortlaufend in die `demo`-Tabelle."""
@@ -41,7 +47,9 @@ def write(dsn: str, duration: float, interval_ms: int, payload_size: int) -> Non
     default="postgresql://app:app@localhost:55401/appdb?target_session_attrs=any",
     show_default=True,
 )
-@click.option("--duration", default=0.0, show_default=True, help="Sekunden; 0 = endlos.")
+@click.option(
+    "--duration", default=0.0, show_default=True, help="Sekunden; 0 = endlos."
+)
 @click.option("--interval-ms", default=200, show_default=True)
 def read(dsn: str, duration: float, interval_ms: int) -> None:
     """Liest fortlaufend; zeigt welche Backend-Node antwortet."""

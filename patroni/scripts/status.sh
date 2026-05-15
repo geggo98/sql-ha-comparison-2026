@@ -15,7 +15,7 @@ echo "  $(current_leader)"
 echo
 echo "=== etcd-Member ==="
 dc exec -T etcd1 etcdctl --endpoints=http://etcd1:2379,http://etcd2:2379,http://etcd3:2379 \
-    --command-timeout=2s member list -w table 2>&1 || true
+	--command-timeout=2s member list -w table 2>&1 || true
 
 echo
 echo "=== Barman ==="

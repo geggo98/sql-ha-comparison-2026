@@ -4,9 +4,9 @@
 source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"
 
 LEADER="$(current_leader)"
-if [[ -z "${LEADER}" ]]; then
-    echo "Kein Leader sichtbar."
-    exit 1
+if [[ -z ${LEADER} ]]; then
+	echo "Kein Leader sichtbar."
+	exit 1
 fi
 
 dc exec -T "${LEADER}" psql -U postgres -d postgres -x <<'SQL'

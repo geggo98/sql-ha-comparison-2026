@@ -9,7 +9,7 @@ from rich.console import Console
 from rich.live import Live
 from rich.table import Table
 
-from .connect import ConnectionBox, probe_server
+from .connect import ConnectionBox
 
 
 def run_reader(
@@ -32,7 +32,9 @@ def run_reader(
     last_report = time.monotonic()
     last_rows = 0
 
-    with Live(_render(backend_counts, 0, 0, 0), console=console, refresh_per_second=2) as live:
+    with Live(
+        _render(backend_counts, 0, 0, 0), console=console, refresh_per_second=2
+    ) as live:
         while time.monotonic() < deadline:
             t0 = time.monotonic()
             try:

@@ -7,7 +7,7 @@ LB mit getrenntem RW- und RO-Pool. Barman 3.x macht streaming-Backups.
 
 ## Topologie
 
-```
+```text
          +----------+
          |  Client  |   localhost:6432 / DB=app_rw  -> Writes
          +----+-----+   localhost:6432 / DB=app_ro  -> Reads
@@ -54,6 +54,7 @@ graph TD
 ```
 
 Ports (host):
+
 - pgcat: `localhost:6432` (DB `app_rw` -> RW, DB `app_ro` -> RO)
 - direkter PG-Zugriff: `localhost:55430` (Monitor), `:55431` (node1), `:55432` (node2)
 
@@ -82,6 +83,7 @@ docker compose up -d --build
 ```
 
 Beim ersten Start:
+
 1. `monitor` initialisiert sich (~20s).
 2. `node1` bootstrappt als Single → wird primary.
 3. `node2` bootstrappt → wird sync standby (pg_basebackup vom Primary).
@@ -90,7 +92,7 @@ Beim ersten Start:
 
 Healthy state in `status.sh`:
 
-```
+```text
  Name  | Node |  Host | Port | TLI |  Lag |   Role    | State |
 -------+------+-------+------+-----+------+-----------+-------+
  node1 |    1 | node1 | 5432 |   1 |    0 |    primary | ready |

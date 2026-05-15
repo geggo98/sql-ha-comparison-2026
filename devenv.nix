@@ -34,4 +34,58 @@
     psql --version
     docker version --format '{{.Client.Version}}' || echo "docker daemon nicht erreichbar"
   '';
+
+  # Formatter / Linter, die per pre-commit gegen die Tracked-Files laufen.
+  # Erzeugt .pre-commit-config.yaml (gitignored) beim Betreten der Shell.
+  git-hooks.hooks = {
+    # Nix (devenv.nix selbst)
+    nixpkgs-fmt.enable = true;
+
+    # Python (client/)
+    ruff.enable = true;
+    ruff-format.enable = true;
+
+    # Markdown
+    markdownlint = {
+      enable = true;
+      settings.configuration = {
+        # Lange Tabellenzeilen / Code-Beispiele tolerieren.
+        MD013 = false;
+        # HTML in Markdown erlauben (<br>, <kbd>, ...).
+        MD033 = false;
+        # Erste Zeile muss kein H1 sein (Nicht-Standard-Layout in Sub-READMEs).
+        MD041 = false;
+        # Kompakte Tabellen-Trenner (|---|---|) sind bewusst gewaehlt.
+        MD060 = false;
+      };
+    };
+
+    # YAML (devenv.yaml, docker-compose.yml, Patroni-Config, ...)
+    yamllint = {
+      enable = true;
+      settings.configuration = ''
+        extends: relaxed
+        rules:
+          line-length: disable
+          document-start: disable
+          truthy: disable
+          comments-indentation: disable
+          indentation:
+            spaces: consistent
+            indent-sequences: consistent
+      '';
+    };
+
+    # Dockerfile
+    hadolint = {
+      enable = true;
+      # DL3008 (apt-get install: pin Versions) verlangen wir hier nicht; ein Demo-Image
+      # soll regulaere Security-Updates aus dem Distri-Repository ziehen koennen.
+      args = [ "--ignore" "DL3008" ];
+    };
+
+    # Shell-Skripte (entrypoint.sh, scripts/*.sh)
+    shellcheck.enable = true;
+    shfmt.enable = true;
+  };
 }
