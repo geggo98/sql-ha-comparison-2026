@@ -1,0 +1,22 @@
+FROM mariadb:11.4
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+# socat: TCP-LISTEN-Wrapper für den HTTP-Healthcheck (Port 9200).
+# tini: Signal-Handling, damit socat-Subprozess sauber mitstirbt.
+# mariadb-backup-Paket ist bereits Teil von mariadb:11.4.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+        socat tini ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+
+COPY config/clustercheck /usr/local/bin/clustercheck
+RUN chmod 0755 /usr/local/bin/clustercheck
+
+COPY entrypoint-galera.sh /entrypoint-galera.sh
+RUN chmod 0755 /entrypoint-galera.sh
+
+# 3306 = SQL, 4567 = wsrep replication, 4568 = IST, 4444 = SST, 9200 = clustercheck
+EXPOSE 3306 4567/tcp 4567/udp 4568 4444 9200
+
+ENTRYPOINT ["/usr/bin/tini", "-g", "--", "/entrypoint-galera.sh"]

@@ -1,0 +1,27 @@
+[mariadb]
+# Binlogs: Pflicht fuer Galera (binlog_format=ROW) und Voraussetzung fuer PITR.
+log_bin                          = mysql-bin
+binlog_format                    = ROW
+expire_logs_days                 = 7
+
+default_storage_engine           = InnoDB
+innodb_autoinc_lock_mode         = 2
+# Jepsen 2026: NICHT 0 oder 2 setzen (Datenverlust bei koordinierten Crashes).
+innodb_flush_log_at_trx_commit   = 1
+
+bind-address                     = 0.0.0.0
+
+# server_id / wsrep_node_name / wsrep_node_address kommen pro Node via
+# command:-Override im docker-compose.yml (env-Substitution in cnf-Files
+# wird vom MariaDB-Image nicht gemacht).
+
+[galera]
+wsrep_on                         = ON
+wsrep_provider                   = /usr/lib/galera/libgalera_smm.so
+wsrep_cluster_name               = pg-ha-galera-cluster
+# garbd ist im gcomm-Address-Set; Reihenfolge irrelevant.
+wsrep_cluster_address            = gcomm://node1,node2,garbd
+wsrep_sst_method                 = mariabackup
+wsrep_sst_auth                   = sstuser:sstpass
+# Slave-Threads = Cores (im Container typ. 2); kann beim Tuning hoch.
+wsrep_slave_threads              = 2

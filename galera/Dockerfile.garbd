@@ -1,0 +1,15 @@
+FROM debian:bookworm-slim
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+# galera-arbitrator-4 enthält /usr/bin/garbd. Kein mariadb-server nötig.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+        galera-arbitrator-4 ca-certificates tini \
+ && rm -rf /var/lib/apt/lists/*
+
+# wsrep replication; garbd hält keine Daten.
+EXPOSE 4567/tcp 4567/udp
+
+ENTRYPOINT ["/usr/bin/tini", "--", "/usr/bin/garbd"]
+CMD ["--address=gcomm://node1:4567,node2:4567", "--group=pg-ha-galera-cluster", "--log=/dev/stderr"]

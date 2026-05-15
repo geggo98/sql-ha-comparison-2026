@@ -1,0 +1,117 @@
+name: pg-ha-galera
+
+services:
+  node1: &node-base
+    build:
+      context: .
+      dockerfile: Dockerfile.mariadb
+    image: pg-ha/mariadb-galera:local
+    container_name: pg-ha-galera-node1
+    hostname: node1
+    restart: unless-stopped
+    networks: [galera-net]
+    environment:
+      MARIADB_ROOT_PASSWORD: rootpw
+      MARIADB_DATABASE: appdb
+      MARIADB_USER: app
+      MARIADB_PASSWORD: app
+      MARIADB_AUTO_UPGRADE: "1"
+    command:
+      - mariadbd
+      - --wsrep-new-cluster
+      - --wsrep-node-name=node1
+      - --wsrep-node-address=node1
+      - --server-id=1
+    ports:
+      - "33061:3306"
+    volumes:
+      - node1-data:/var/lib/mysql
+      - ./config/galera.cnf:/etc/mysql/mariadb.conf.d/60-galera.cnf:ro
+      - ./config/server-init.sql:/docker-entrypoint-initdb.d/00-init.sql:ro
+      - backup-data:/backup
+    healthcheck:
+      test: ["CMD-SHELL", "mariadb -uroot -prootpw -Nse \"SHOW STATUS LIKE 'wsrep_local_state'\" 2>/dev/null | awk '{exit ($2==4 ? 0 : 1)}'"]
+      interval: 5s
+      retries: 30
+      start_period: 60s
+
+  node2:
+    <<: *node-base
+    container_name: pg-ha-galera-node2
+    hostname: node2
+    depends_on:
+      node1: { condition: service_healthy }
+    command:
+      - mariadbd
+      - --wsrep-node-name=node2
+      - --wsrep-node-address=node2
+      - --server-id=2
+    ports:
+      - "33062:3306"
+    volumes:
+      - node2-data:/var/lib/mysql
+      - ./config/galera.cnf:/etc/mysql/mariadb.conf.d/60-galera.cnf:ro
+      - ./config/server-init.sql:/docker-entrypoint-initdb.d/00-init.sql:ro
+      - backup-data:/backup
+
+  garbd:
+    build:
+      context: .
+      dockerfile: Dockerfile.garbd
+    image: pg-ha/garbd:local
+    container_name: pg-ha-galera-garbd
+    restart: unless-stopped
+    networks: [galera-net]
+    depends_on:
+      node1: { condition: service_healthy }
+
+  haproxy:
+    image: haproxy:lts-alpine
+    container_name: pg-ha-galera-haproxy
+    restart: unless-stopped
+    depends_on:
+      node1: { condition: service_healthy }
+      node2: { condition: service_healthy }
+    volumes:
+      - ./config/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    networks: [galera-net]
+    ports:
+      - "33060:3306"
+      - "33070:3307"
+      - "33080:7070"
+
+  galera-init:
+    image: mariadb:11.4
+    container_name: pg-ha-galera-init
+    depends_on:
+      node1: { condition: service_healthy }
+      node2: { condition: service_healthy }
+      haproxy: { condition: service_started }
+    networks: [galera-net]
+    restart: "no"
+    environment:
+      MYSQL_PWD: rootpw
+    entrypoint:
+      - bash
+      - -c
+      - |
+        set -euo pipefail
+        echo "[galera-init] warte bis HAProxy:3306 antwortet"
+        for i in $$(seq 1 30); do
+            if mariadb -h haproxy -P 3306 -uroot -Nse 'SELECT 1' >/dev/null 2>&1; then
+                echo "[galera-init] HAProxy bedient writer"
+                exit 0
+            fi
+            sleep 2
+        done
+        echo "[galera-init] HAProxy nach 60s nicht erreichbar"; exit 1
+
+networks:
+  galera-net:
+    name: pg-ha-galera-net
+    driver: bridge
+
+volumes:
+  node1-data:
+  node2-data:
+  backup-data:

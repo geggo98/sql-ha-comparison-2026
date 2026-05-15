@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Galera Node-Healthcheck als HTTP-Service (von socat per Connection aufgerufen).
+# Antwortet HTTP 200, wenn wsrep_local_state == 4 (SYNCED), sonst HTTP 503.
+#
+# Konzept analog zu Perconas clustercheck, aber ohne xinetd-Dependency.
+# Wird von HAProxy via "option httpchk GET /" auf Port 9200 gepollt.
+
+set -u
+
+# HTTP-Request stummschalten (HAProxy sendet "GET / HTTP/1.0\r\n\r\n").
+# Wir lesen bis zur Leerzeile und verwerfen alles.
+while IFS= read -r -t 1 line; do
+	line=${line%$'\r'}
+	[[ -z ${line} ]] && break
+done
+
+CC_USER=${CLUSTERCHECK_USER:-clustercheckuser}
+CC_PWD=${CLUSTERCHECK_PASSWORD:-clustercheckpw!}
+
+WSREP_STATUS=$(MYSQL_PWD="${CC_PWD}" mariadb \
+	--connect-timeout=2 -u"${CC_USER}" -h127.0.0.1 \
+	-Nse "SHOW STATUS LIKE 'wsrep_local_state'" 2>/dev/null |
+	awk '{print $2}')
+
+if [[ ${WSREP_STATUS:-} == "4" ]]; then
+	BODY="Galera node OK (wsrep_local_state=4)."
+	printf 'HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nConnection: close\r\nContent-Length: %d\r\n\r\n%s' \
+		"${#BODY}" "${BODY}"
+else
+	BODY="Galera node not synced (wsrep_local_state=${WSREP_STATUS:-?})."
+	printf 'HTTP/1.1 503 Service Unavailable\r\nContent-Type: text/plain\r\nConnection: close\r\nContent-Length: %d\r\n\r\n%s' \
+		"${#BODY}" "${BODY}"
+fi
