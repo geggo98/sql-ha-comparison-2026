@@ -13,6 +13,10 @@ devenv.local.yaml
 client/.venv
 client/uv.lock
 
+# Python
+__pycache__/
+*.pyc
+
 # Backup files (entstehen z. B. waehrend pgcat-Reload)
 *.bak
 *.tmp

@@ -1,4 +1,5 @@
-"""click-CLI: `app write`, `app read`, `app failover-test`, `app sync-probe`."""
+"""click-CLI: PG-Kommandos (write/read/failover-test/sync-probe) plus
+Galera-Kommandos (galera-write/galera-read/galera-failover-test/galera-bfa)."""
 
 from __future__ import annotations
 
@@ -6,6 +7,7 @@ import click
 from rich.console import Console
 
 from .failover_test import run_failover_test
+from .galera import bfa_cmd, failover_test_cmd, read_cmd, write_cmd
 from .reader import run_reader
 from .sync_probe import run_sync_probe
 from .writer import run_writer
@@ -15,7 +17,7 @@ DEFAULT_DSN = (
 )
 
 
-@click.group(help="PostgreSQL HA Demo-Client")
+@click.group(help="HA Demo-Client (Postgres + MariaDB Galera)")
 def cli() -> None:
     pass
 
@@ -87,6 +89,13 @@ def failover_test(dsn: str, duration: float, interval_ms: int) -> None:
 def sync_probe(dsn: str, duration: float, interval_ms: int) -> None:
     """Testet synchronous_commit-Levels und zeigt pg_stat_replication."""
     run_sync_probe(dsn, duration, interval_ms, console=Console())
+
+
+# Galera-Kommandos sind eigenstaendige click.Commands aus galera.py.
+cli.add_command(write_cmd)
+cli.add_command(read_cmd)
+cli.add_command(failover_test_cmd)
+cli.add_command(bfa_cmd)
 
 
 if __name__ == "__main__":
