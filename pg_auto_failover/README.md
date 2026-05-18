@@ -295,10 +295,10 @@ docker compose exec barman su -s /bin/bash barman -c \
 
 ## Operative Beobachtungen
 
-| Szenario | Beobachtete Zeit | Notiz |
-|---|---|---|
-| Primary SIGKILL | ~15-30 s | Monitor health-check + failover-sequence |
-| Switchover (geplant) | ~5-10 s | wartet auf LSN-Convergence |
-| Monitor weg, Primary stabil | 0 s | keine Auswirkung, kein Failover moeglich |
-| Monitor weg + Primary stirbt | unbegrenzt | bleibt down bis Monitor zurueck |
-| Replica weg, kein sync_strict | 0 s | sync_standby_names wird angepasst |
+| Szenario                      | Beobachtete Zeit | Notiz                                    |
+| ----------------------------- | ---------------- | ---------------------------------------- |
+| Primary SIGKILL               | ~15-30 s         | Monitor health-check + failover-sequence |
+| Switchover (geplant)          | ~5-10 s          | wartet auf LSN-Convergence               |
+| Monitor weg, Primary stabil   | 0 s              | keine Auswirkung, kein Failover moeglich |
+| Monitor weg + Primary stirbt  | unbegrenzt       | bleibt down bis Monitor zurueck          |
+| Replica weg, kein sync_strict | 0 s              | sync_standby_names wird angepasst        |

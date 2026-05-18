@@ -1,6 +1,6 @@
 # PostgreSQL High Availability und MariaDB Galera — Vollständiger Praxisleitfaden 2026
 
-*Stand: Mai 2026. Fokus: pragmatische Architekturentscheidung, Konsistenz-Gotchas, operative und Entwicklungs-Fallen.*
+_Stand: Mai 2026. Fokus: pragmatische Architekturentscheidung, Konsistenz-Gotchas, operative und Entwicklungs-Fallen._
 
 ---
 
@@ -25,7 +25,7 @@
 - **MariaDB Galera / Percona XtraDB Cluster** ist eine legitime Wahl, wenn die Workload MySQL-vertraut ist, Multi-Reader-Skalierung wichtig ist und die Applikation **bewusst Galera-tauglich** geschrieben wird (Retries auf Deadlock-Errors, keine Hot Rows, keine Long Transactions, DDL via `pt-online-schema-change`).
 - **Manuelles Switchover mit Maintenance-Window ist überraschend oft die robustere Wahl** als automatisches Failover. Auto-Failover hat in der Praxis (Patroni, CloudNativePG, pg_auto_failover) dokumentierte Pathologien — von unnötigen Failovers durch kurzes Netzwerkflackern bis zu Read-Committed-Verletzungen bei kombiniertem Client-Disconnect + Failover.
 - **Backup-Welt im Umbruch:** **pgBackRest ist seit dem 27. April 2026 unmaintained** (Maintainer-Sponsorship nach Snowflake-Übernahme von Crunchy Data weggebrochen). Für Neuprojekte: **Barman 3.18** (on-prem) oder **WAL-G** (cloud-native). **Stolon ist seit 2021 tot, repmgr seit Nov 2024 ohne Release.**
-- **Jepsen 2026** (MariaDB Galera Cluster 12.1.2, Kingsbury, 16.03.2026) bestätigt strukturelle Galera-Schwächen: Lost Update (MDEV-38977) und Stale Read (MDEV-38999) im *gesunden* Cluster. Codership hat seit 2015 das First-Committer-Wins-Designproblem nicht behoben — und wird das auch nicht.
+- **Jepsen 2026** (MariaDB Galera Cluster 12.1.2, Kingsbury, 16.03.2026) bestätigt strukturelle Galera-Schwächen: Lost Update (MDEV-38977) und Stale Read (MDEV-38999) im _gesunden_ Cluster. Codership hat seit 2015 das First-Committer-Wins-Designproblem nicht behoben — und wird das auch nicht.
 - **Bin Wangs Patroni-Jepsen-Test (Dezember 2024)** reproduziert den dokumentierten Postgres-Sync-Replication-Bug: Client-Disconnect zwischen lokalem Commit und Replikations-Acknowledge → andere Clients sehen den Wert kurz → Failover → Wert weg → klassische Read-Committed-Violation. `synchronous_mode_strict` mildert, schließt nicht.
 
 ---
@@ -34,29 +34,29 @@
 
 ### Kernbegriffe / Glossar
 
-| Begriff | Bedeutung |
-|---|---|
-| **DCS** | Distributed Configuration Store. Verteilter konsistenter Key-Value-Speicher (etcd, Consul, ZooKeeper) als „Source of Truth" für Cluster-State und Leader-Election. Konsens via RAFT. |
-| **Quorum** | Mehrheit der Knoten, die einer Entscheidung zustimmen müssen. RAFT: (N/2)+1. 3 Nodes tolerieren 1 Ausfall, 5 Nodes 2. |
-| **Witness** | Zusätzlicher Knoten, der **keine Daten** hält, aber im Quorum mitstimmt. Verhindert Split-Brain bei geraden Node-Zahlen. |
-| **STONITH** | „Shoot The Other Node In The Head". Fencing: verdächtigen Knoten zwangsweise vom Netz/Strom trennen, bevor ein anderer Primary wird. |
-| **Split-Brain** | Zwei Knoten halten sich gleichzeitig für Primary, akzeptieren Writes, Daten divergieren. Worst-Case jeder HA-Lösung. |
-| **Hot Standby** | Replica, die parallel zur WAL-Replay auch Read-Only-Queries beantwortet (PG seit 9.0). |
-| **WAL** | Write-Ahead Log. Sequenz aller Änderungen, Basis für Replikation, Crash Recovery, PITR. |
-| **LSN** | Log Sequence Number. Position im WAL-Stream, eindeutig pro Cluster. |
-| **PITR** | Point-in-Time Recovery. Restore auf exakten Zeitpunkt via Basebackup + WAL-Replay. |
-| **Failover** | Automatischer Rollenwechsel nach Ausfall. |
-| **Switchover** | Geplanter koordinierter Rollenwechsel (Wartung). |
-| **synchronous_commit** | Per-Transaktion-Setting, wieviel WAL-Propagation auf Replicas vor COMMIT-Rückkehr gewartet wird. |
-| **Replication Slot** | Server-seitiger Mechanismus: WAL bleibt erhalten, bis alle bekannten Konsumenten bestätigt haben. |
-| **wsrep** | Write Set Replication. API zwischen MySQL-Server und Galera-Library. |
-| **Write Set** | Bündel aller Änderungen einer Transaktion, das clusterweit repliziert wird. |
-| **Certification-based Replication** | Globaler Total-Order-Broadcast. Jeder Node prüft lokal auf Konflikte (Optimistic Concurrency). Erfolgreich zertifiziert = commit auf allen Nodes. |
-| **garbd** | Galera Arbitrator Daemon. Witness ohne Daten, stimmt im Quorum mit. |
-| **SST** | State Snapshot Transfer. Vollständiger Daten-Sync für neue Nodes. Methoden: `mariabackup`, `xtrabackup-v2`, `rsync`. |
-| **IST** | Incremental State Transfer. Catch-up via Galera Cache (`gcache`). Spart SST nach kurzen Ausfällen. |
-| **TOI** | Total Order Isolation. Default-DDL-Modus: blockiert clusterweit alle Writes, bis DDL überall durch ist. |
-| **BFA** | Brute Force Abort. Zertifizierungskonflikt → lokale Transaktion wird vom Cluster abgebrochen, App muss retryen. |
+| Begriff                             | Bedeutung                                                                                                                                                                            |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **DCS**                             | Distributed Configuration Store. Verteilter konsistenter Key-Value-Speicher (etcd, Consul, ZooKeeper) als „Source of Truth" für Cluster-State und Leader-Election. Konsens via RAFT. |
+| **Quorum**                          | Mehrheit der Knoten, die einer Entscheidung zustimmen müssen. RAFT: (N/2)+1. 3 Nodes tolerieren 1 Ausfall, 5 Nodes 2.                                                                |
+| **Witness**                         | Zusätzlicher Knoten, der **keine Daten** hält, aber im Quorum mitstimmt. Verhindert Split-Brain bei geraden Node-Zahlen.                                                             |
+| **STONITH**                         | „Shoot The Other Node In The Head". Fencing: verdächtigen Knoten zwangsweise vom Netz/Strom trennen, bevor ein anderer Primary wird.                                                 |
+| **Split-Brain**                     | Zwei Knoten halten sich gleichzeitig für Primary, akzeptieren Writes, Daten divergieren. Worst-Case jeder HA-Lösung.                                                                 |
+| **Hot Standby**                     | Replica, die parallel zur WAL-Replay auch Read-Only-Queries beantwortet (PG seit 9.0).                                                                                               |
+| **WAL**                             | Write-Ahead Log. Sequenz aller Änderungen, Basis für Replikation, Crash Recovery, PITR.                                                                                              |
+| **LSN**                             | Log Sequence Number. Position im WAL-Stream, eindeutig pro Cluster.                                                                                                                  |
+| **PITR**                            | Point-in-Time Recovery. Restore auf exakten Zeitpunkt via Basebackup + WAL-Replay.                                                                                                   |
+| **Failover**                        | Automatischer Rollenwechsel nach Ausfall.                                                                                                                                            |
+| **Switchover**                      | Geplanter koordinierter Rollenwechsel (Wartung).                                                                                                                                     |
+| **synchronous_commit**              | Per-Transaktion-Setting, wieviel WAL-Propagation auf Replicas vor COMMIT-Rückkehr gewartet wird.                                                                                     |
+| **Replication Slot**                | Server-seitiger Mechanismus: WAL bleibt erhalten, bis alle bekannten Konsumenten bestätigt haben.                                                                                    |
+| **wsrep**                           | Write Set Replication. API zwischen MySQL-Server und Galera-Library.                                                                                                                 |
+| **Write Set**                       | Bündel aller Änderungen einer Transaktion, das clusterweit repliziert wird.                                                                                                          |
+| **Certification-based Replication** | Globaler Total-Order-Broadcast. Jeder Node prüft lokal auf Konflikte (Optimistic Concurrency). Erfolgreich zertifiziert = commit auf allen Nodes.                                    |
+| **garbd**                           | Galera Arbitrator Daemon. Witness ohne Daten, stimmt im Quorum mit.                                                                                                                  |
+| **SST**                             | State Snapshot Transfer. Vollständiger Daten-Sync für neue Nodes. Methoden: `mariabackup`, `xtrabackup-v2`, `rsync`.                                                                 |
+| **IST**                             | Incremental State Transfer. Catch-up via Galera Cache (`gcache`). Spart SST nach kurzen Ausfällen.                                                                                   |
+| **TOI**                             | Total Order Isolation. Default-DDL-Modus: blockiert clusterweit alle Writes, bis DDL überall durch ist.                                                                              |
+| **BFA**                             | Brute Force Abort. Zertifizierungskonflikt → lokale Transaktion wird vom Cluster abgebrochen, App muss retryen.                                                                      |
 
 ### PostgreSQL Versions-Status (Mai 2026)
 
@@ -92,21 +92,21 @@ graph TD
     class N1,N2,N3 galera
 ```
 
-| Aspekt | PostgreSQL Streaming Repl. | MariaDB / PXC Galera |
-|---|---|---|
-| **Replikations-Modell** | WAL-Stream Primary → Replica | Write-Set-Broadcast, peer-to-peer |
-| **Schreiber-Anzahl** | 1 (Primary) | Theoretisch alle, praktisch 1 (best practice) |
-| **Failover** | Explizit, Tooling entscheidet Promotion | Implizit — jeder Node ist immer Master |
-| **Konsistenz-Modell** | Eventual (async) / Strong (sync per Tx) | "Virtually synchronous" — Certification bei Commit, Apply async |
-| **Konflikt-Erkennung** | Nicht nötig (1 Writer) | Optimistic zur Commit-Zeit — Verlierer kriegt Deadlock-Error |
-| **Quorum-Mechanismus** | Externes DCS (etcd, Monitor, ...) | Eingebaut im wsrep-Provider |
-| **Witness** | Tool-spezifisch | **garbd** — kanonisch, leichtgewichtig |
-| **Read-Lag** | Möglich (Async), null (Sync remote_apply) | Klein aber nicht null (Apply ist async) |
-| **PITR-Komfort** | Sehr hoch (Barman/WAL-G, `recovery_target_time`) | Mittel (Basebackup + manuelles Binlog-Replay) |
-| **DDL-Komfort** | Hoch (transaktional) | Niedrig (TOI blockt clusterweit) |
-| **Skalierungs-Achse** | Reads über Replicas | Reads über alle Nodes |
+| Aspekt                  | PostgreSQL Streaming Repl.                       | MariaDB / PXC Galera                                            |
+| ----------------------- | ------------------------------------------------ | --------------------------------------------------------------- |
+| **Replikations-Modell** | WAL-Stream Primary → Replica                     | Write-Set-Broadcast, peer-to-peer                               |
+| **Schreiber-Anzahl**    | 1 (Primary)                                      | Theoretisch alle, praktisch 1 (best practice)                   |
+| **Failover**            | Explizit, Tooling entscheidet Promotion          | Implizit — jeder Node ist immer Master                          |
+| **Konsistenz-Modell**   | Eventual (async) / Strong (sync per Tx)          | "Virtually synchronous" — Certification bei Commit, Apply async |
+| **Konflikt-Erkennung**  | Nicht nötig (1 Writer)                           | Optimistic zur Commit-Zeit — Verlierer kriegt Deadlock-Error    |
+| **Quorum-Mechanismus**  | Externes DCS (etcd, Monitor, ...)                | Eingebaut im wsrep-Provider                                     |
+| **Witness**             | Tool-spezifisch                                  | **garbd** — kanonisch, leichtgewichtig                          |
+| **Read-Lag**            | Möglich (Async), null (Sync remote_apply)        | Klein aber nicht null (Apply ist async)                         |
+| **PITR-Komfort**        | Sehr hoch (Barman/WAL-G, `recovery_target_time`) | Mittel (Basebackup + manuelles Binlog-Replay)                   |
+| **DDL-Komfort**         | Hoch (transaktional)                             | Niedrig (TOI blockt clusterweit)                                |
+| **Skalierungs-Achse**   | Reads über Replicas                              | Reads über alle Nodes                                           |
 
-**Wichtige Konsequenz:** Galera hat *keinen* Replication Lag im Postgres-Sinne, aber: wer auf Node B liest was er gerade auf Node A geschrieben hat, kann **stale Reads** sehen, solange das Write Set auf B noch nicht applied ist. Gegenmittel: `wsrep_sync_wait` per Session (wartet auf Apply der pending Write Sets vor Read). Kostet Latenz und neutralisiert einen Teil des Multi-Master-Vorteils.
+**Wichtige Konsequenz:** Galera hat _keinen_ Replication Lag im Postgres-Sinne, aber: wer auf Node B liest was er gerade auf Node A geschrieben hat, kann **stale Reads** sehen, solange das Write Set auf B noch nicht applied ist. Gegenmittel: `wsrep_sync_wait` per Session (wartet auf Apply der pending Write Sets vor Read). Kostet Latenz und neutralisiert einen Teil des Multi-Master-Vorteils.
 
 ---
 
@@ -119,6 +119,7 @@ graph TD
 **Status:** Sehr aktiv (latest 22. September 2025). Supported PG 9.3 bis 18. Maintainer: Alexander Kukushkin, Polina Bungina, gestartet bei Zalando, jetzt Community-getragen.
 
 **DCS-Backends:**
+
 - **etcd v3** — produktionsreif, Default. **3 oder 5 Knoten Pflicht** (RAFT-Quorum).
 - **Consul** — funktioniert, weniger verbreitet im PG-Kontext.
 - **ZooKeeper** — funktioniert, fühlt sich an wie 2015. Nicht für Neuprojekte.
@@ -223,13 +224,13 @@ Existiert, ClusterLabs/Dalibo. Pacemaker + Corosync. Echtes STONITH-Fencing. Ope
 
 #### Vergleichstabelle Standalone Tools
 
-| Tool | Release-Stand | Maintained? | DCS-Anforderung | Witness | Komplexität | Empfehlung 2026 |
-|---|---|---|---|---|---|---|
-| **Patroni 4.1.3** | 22.09.2025, aktiv | ✅ stark | etcd/Consul (3+ Knoten); RAFT deprecated | Nein (etcd-Quorum) | Mittel-hoch | **Empfohlen** für anspruchsvollere Setups |
-| **pg_auto_failover 2.2** | ~Apr 2025, langsamer | ⚠️ MS pflegt, langsam | Eigener Monitor-PG | Implizit (Monitor) | **Niedrig** | **Empfohlen** für Homelab/klein |
-| **repmgr 5.5.0** | 20.11.2024 | ⚠️ Wartungsmodus | Keine (Polling) | ✅ nativ | Niedrig | Nur Bestand |
-| **Stolon 0.17.0** | 03.09.2021 | ❌ tot | etcd/Consul/K8s | Nein | Hoch | **Nicht verwenden** |
-| **PAF/Pacemaker** | Aktiv | ✅ ClusterLabs | Corosync | Pacemaker-Witness | Hoch | Nur in Pacemaker-Welten |
+| Tool                     | Release-Stand        | Maintained?           | DCS-Anforderung                          | Witness            | Komplexität | Empfehlung 2026                           |
+| ------------------------ | -------------------- | --------------------- | ---------------------------------------- | ------------------ | ----------- | ----------------------------------------- |
+| **Patroni 4.1.3**        | 22.09.2025, aktiv    | ✅ stark              | etcd/Consul (3+ Knoten); RAFT deprecated | Nein (etcd-Quorum) | Mittel-hoch | **Empfohlen** für anspruchsvollere Setups |
+| **pg_auto_failover 2.2** | ~Apr 2025, langsamer | ⚠️ MS pflegt, langsam | Eigener Monitor-PG                       | Implizit (Monitor) | **Niedrig** | **Empfohlen** für Homelab/klein           |
+| **repmgr 5.5.0**         | 20.11.2024           | ⚠️ Wartungsmodus      | Keine (Polling)                          | ✅ nativ           | Niedrig     | Nur Bestand                               |
+| **Stolon 0.17.0**        | 03.09.2021           | ❌ tot                | etcd/Consul/K8s                          | Nein               | Hoch        | **Nicht verwenden**                       |
+| **PAF/Pacemaker**        | Aktiv                | ✅ ClusterLabs        | Corosync                                 | Pacemaker-Witness  | Hoch        | Nur in Pacemaker-Welten                   |
 
 ### Witness vs. Quorum-DCS: Topologie-Optionen
 
@@ -290,6 +291,7 @@ graph LR
 **Architektur:** **Kein Patroni, kein externes DCS.** Direkt die Kubernetes-API als Source of Truth. Doku: „It's entirely declarative, and directly integrates with the Kubernetes API server to update the state of the cluster — for this reason, it does not require an external failover management tool."
 
 **HA-Features 2025/2026:**
+
 - **Primary isolation check** (neu, Stable in 1.27): Primary self-fenced bei Trennung vom Rest.
 - **Failover quorum mit Synchronous Replication** (Stable seit 1.28.0, 9. Dezember 2025): Promotion nur wenn Mehrheit zustimmt.
 - Volume-Snapshot-basierte Backups, Barman Cloud Plugin GA, experimentelles pgBackRest-Plugin von Dalibo.
@@ -351,13 +353,13 @@ Patroni-basiert. Produktionserprobt. Crunchy Data wurde am 2. Juni 2025 auf dem 
 
 #### Vergleichstabelle Operators
 
-| Operator | Governance | DCS-Modell | CNCF | Failover | Empfehlung |
-|---|---|---|---|---|---|
-| **CloudNativePG** | Community/EDB | K8s API direkt | **Sandbox 01/25, Incubation beantragt 11/25** | K8s-Reconcile, Quorum seit 1.28 | **Empfohlen** |
-| **Crunchy PGO** | Crunchy/Snowflake | Patroni + K8s API | Kein | Patroni | Solide Alternative |
-| **Zalando PG Op** | Zalando | Patroni + K8s API | Kein | Patroni | Wenn bereits im Einsatz |
-| **StackGres** | OnGres | Patroni + K8s API | Kein | Patroni | Nische |
-| **Percona PG Op** | Percona | Patroni-basiert | Kein | Patroni | Nur Percona-Shops |
+| Operator          | Governance        | DCS-Modell        | CNCF                                          | Failover                        | Empfehlung              |
+| ----------------- | ----------------- | ----------------- | --------------------------------------------- | ------------------------------- | ----------------------- |
+| **CloudNativePG** | Community/EDB     | K8s API direkt    | **Sandbox 01/25, Incubation beantragt 11/25** | K8s-Reconcile, Quorum seit 1.28 | **Empfohlen**           |
+| **Crunchy PGO**   | Crunchy/Snowflake | Patroni + K8s API | Kein                                          | Patroni                         | Solide Alternative      |
+| **Zalando PG Op** | Zalando           | Patroni + K8s API | Kein                                          | Patroni                         | Wenn bereits im Einsatz |
+| **StackGres**     | OnGres            | Patroni + K8s API | Kein                                          | Patroni                         | Nische                  |
+| **Percona PG Op** | Percona           | Patroni-basiert   | Kein                                          | Patroni                         | Nur Percona-Shops       |
 
 ### Hot Standby als Read-Replica + Routing
 
@@ -374,13 +376,13 @@ Hot Standby kann gleichzeitig WAL replayen UND Read-Only-Queries beantworten. Wi
 
 #### Read-Query-Routing (idiomatisch 2026)
 
-| Tool | Typ | Read/Write-Split | Empfehlung |
-|---|---|---|---|
-| **PgBouncer** | Connection Pooler | Nein (nur Pooling) | Standard für Pooling, Routing extern lösen |
-| **HAProxy + Patroni REST API** | TCP Load Balancer | Ja, zwei Frontends + `/primary`/`/replica` Health-Checks | **Idiomatisch** mit Patroni |
-| **pgcat** (Rust) | Moderner Pooler | Ja, SQL-Parsing, Replica-Lag-Tracking | Modern, jung |
-| **pgpool-II** | Pooler + LB | Ja, eigene Query-Analyse | Überfrachtet, langsamer |
-| **CNPG Pooler** | PgBouncer-Wrapper | Nein direkt — Routing via K8s Services | In K8s passend |
+| Tool                           | Typ               | Read/Write-Split                                         | Empfehlung                                 |
+| ------------------------------ | ----------------- | -------------------------------------------------------- | ------------------------------------------ |
+| **PgBouncer**                  | Connection Pooler | Nein (nur Pooling)                                       | Standard für Pooling, Routing extern lösen |
+| **HAProxy + Patroni REST API** | TCP Load Balancer | Ja, zwei Frontends + `/primary`/`/replica` Health-Checks | **Idiomatisch** mit Patroni                |
+| **pgcat** (Rust)               | Moderner Pooler   | Ja, SQL-Parsing, Replica-Lag-Tracking                    | Modern, jung                               |
+| **pgpool-II**                  | Pooler + LB       | Ja, eigene Query-Analyse                                 | Überfrachtet, langsamer                    |
+| **CNPG Pooler**                | PgBouncer-Wrapper | Nein direkt — Routing via K8s Services                   | In K8s passend                             |
 
 **Idiomatisches Pattern auf Bare-Metal:**
 
@@ -408,6 +410,7 @@ flowchart LR
 #### Pre-Warming
 
 `pg_prewarm` (Contrib-Modul):
+
 - `pg_prewarm('mytable')` lädt Tabelle/Index explizit in shared_buffers.
 - **`autoprewarm`** (seit PG 11): Background-Worker dumpt periodisch shared_buffers nach `$PGDATA/autoprewarm.blocks`, lädt nach Restart automatisch.
 
@@ -425,13 +428,13 @@ pg_prewarm.autoprewarm_interval = 300s
 
 Per-Session/per-Transaction setzbar via `SET LOCAL synchronous_commit = ...`.
 
-| Wert | Wartet auf | Datenverlust-Risiko |
-|---|---|---|
-| `off` | Nichts (async) | Bis zu 3× `wal_writer_delay` (Default 200ms) verloren |
-| `local` | Lokales fsync auf Primary | Bei Failover möglich |
-| `remote_write` | Standby hat WAL ins OS geschrieben | Verlust nur bei Doppel-Crash |
-| `on` (Default) | Standby hat WAL geflusht | Verlust nur wenn beide Storages korrupt |
-| `remote_apply` | Standby hat WAL applied | Stärkste Garantie; höchste Latenz |
+| Wert           | Wartet auf                         | Datenverlust-Risiko                                   |
+| -------------- | ---------------------------------- | ----------------------------------------------------- |
+| `off`          | Nichts (async)                     | Bis zu 3× `wal_writer_delay` (Default 200ms) verloren |
+| `local`        | Lokales fsync auf Primary          | Bei Failover möglich                                  |
+| `remote_write` | Standby hat WAL ins OS geschrieben | Verlust nur bei Doppel-Crash                          |
+| `on` (Default) | Standby hat WAL geflusht           | Verlust nur wenn beide Storages korrupt               |
+| `remote_apply` | Standby hat WAL applied            | Stärkste Garantie; höchste Latenz                     |
 
 Wenn `synchronous_standby_names` leer ist, verhalten sich `on`, `remote_write`, `remote_apply` alle wie `local`.
 
@@ -451,6 +454,7 @@ synchronous_standby_names = 'FIRST 1 (local_standby), ANY 1 (remote_dc1, remote_
 #### Was passiert, wenn der synchrone Standby weg ist?
 
 **Default: COMMIT blockiert unbegrenzt.** Drei Optionen:
+
 1. Mindestens zwei mögliche Standbys mit `FIRST 1 (s1, s2)` oder `ANY 1`.
 2. **Patroni `synchronous_mode_strict: false`** / pg_auto_failover-Default: Fallback auf async — App bleibt verfügbar, Datenverlust-Risiko bei gleichzeitigem Primary-Ausfall.
 3. **`synchronous_mode_strict: true`**: Writes blockieren bis sync Standby zurück.
@@ -481,14 +485,14 @@ Christophe Pettus (April 2026): „For a new project starting today: WAL-G if cl
 
 #### Aktueller Stand
 
-| Tool | Status | Sprache | PITR | Inkrementell | Empfehlung 2026 |
-|---|---|---|---|---|---|
-| **Barman 3.18.0** (12.03.2026, EnterpriseDB) | ✅ EDB-maintained | Python | ✅ | ✅ Block-level | **Standard on-prem** |
-| **WAL-G** | ✅ Yandex/Community | Go | ✅ | ✅ Delta | **Standard cloud-native** |
-| **pgBackRest 2.58** | ❌ unmaintained 04/26 | C | ✅ | ✅ | Bestand: migrieren |
-| **pg_probackup** | ✅ Postgres Pro | C | ✅ | ✅ Synthetic Fulls | Russisches Tool; politisch heikel |
-| **pgmoneta** | ✅ aktiv | C | ✅ | ✅ | Jünger, im Wachstum |
-| **pg_basebackup** | ✅ Core | — | Nur mit WAL-Archiv | ❌ | Nur Bootstrap |
+| Tool                                         | Status                | Sprache | PITR               | Inkrementell       | Empfehlung 2026                   |
+| -------------------------------------------- | --------------------- | ------- | ------------------ | ------------------ | --------------------------------- |
+| **Barman 3.18.0** (12.03.2026, EnterpriseDB) | ✅ EDB-maintained     | Python  | ✅                 | ✅ Block-level     | **Standard on-prem**              |
+| **WAL-G**                                    | ✅ Yandex/Community   | Go      | ✅                 | ✅ Delta           | **Standard cloud-native**         |
+| **pgBackRest 2.58**                          | ❌ unmaintained 04/26 | C       | ✅                 | ✅                 | Bestand: migrieren                |
+| **pg_probackup**                             | ✅ Postgres Pro       | C       | ✅                 | ✅ Synthetic Fulls | Russisches Tool; politisch heikel |
+| **pgmoneta**                                 | ✅ aktiv              | C       | ✅                 | ✅                 | Jünger, im Wachstum               |
+| **pg_basebackup**                            | ✅ Core               | —       | Nur mit WAL-Archiv | ❌                 | Nur Bootstrap                     |
 
 #### Integration mit HA-Tools
 
@@ -545,9 +549,10 @@ sequenceDiagram
 ```
 
 **Konsequenz aus dieser Architektur:**
-- *Kein* Replication Lag im Postgres-Sinne, aber Apply ist async → Stale Reads möglich.
+
+- _Kein_ Replication Lag im Postgres-Sinne, aber Apply ist async → Stale Reads möglich.
 - Konfliktauflösung beim Commit (optimistic) — Verlierer-Transaktion abgebrochen.
-- Write-Throughput skaliert *nicht* — jede Tx muss clusterweit zertifiziert werden.
+- Write-Throughput skaliert _nicht_ — jede Tx muss clusterweit zertifiziert werden.
 
 ### Topologien
 
@@ -620,6 +625,7 @@ innodb_flush_log_at_trx_commit=1
 ```
 
 **garbd-Config:**
+
 ```ini
 GALERA_NODES="10.0.0.1:4567 10.0.0.2:4567"
 GALERA_GROUP="mein-cluster"
@@ -631,11 +637,11 @@ Bootstrap: `galera_new_cluster` auf einem Node, dann `systemctl start mariadb` a
 
 Trotz Multi-Master ist Best Practice **Single-Writer**: Writes an einen Node, Reads verteilt. So werden BFAs durch Cross-Node-Schreibkonflikte eliminiert.
 
-| Tool | Was es macht | Empfehlung |
-|---|---|---|
-| **ProxySQL** | SQL-aware Query Routing, kennt wsrep-Status, dynamische Hostgroups | **Idiomatisch für PXC.** Native Galera-Integration |
-| **MaxScale** | MariaDB's Proxy, `galeramon` Monitor | Idiomatisch für MariaDB Galera. **BSL-Lizenz** prüfen |
-| **HAProxy + clustercheck** | TCP-LB + HTTP-Health-Check `/clustercheck` | Pragmatisch, einfach |
+| Tool                       | Was es macht                                                       | Empfehlung                                            |
+| -------------------------- | ------------------------------------------------------------------ | ----------------------------------------------------- |
+| **ProxySQL**               | SQL-aware Query Routing, kennt wsrep-Status, dynamische Hostgroups | **Idiomatisch für PXC.** Native Galera-Integration    |
+| **MaxScale**               | MariaDB's Proxy, `galeramon` Monitor                               | Idiomatisch für MariaDB Galera. **BSL-Lizenz** prüfen |
+| **HAProxy + clustercheck** | TCP-LB + HTTP-Health-Check `/clustercheck`                         | Pragmatisch, einfach                                  |
 
 **MaxScale-Lizenzfalle:** Seit Version 2.x **Business Source License**. Kommerzielle Nutzung unter Limits erlaubt; nach 4 Jahren wird die Version zu GPL. Bei Einsatz vorher klären. Für kommerzielle Plattformen oft Showstopper.
 
@@ -651,15 +657,16 @@ Trotz Multi-Master ist Best Practice **Single-Writer**: Writes an einen Node, Re
 
 ### Backup / PITR
 
-| Tool | Funktion | Status |
-|---|---|---|
-| **mariabackup** | Physisches Hot-Backup, MariaDB | Aktiv, mitgeliefert |
-| **xtrabackup** | Percona's Pendant für PXC/MySQL | Aktiv |
-| **Binary Logs** | Voraussetzung für PITR | Galera erzeugt Binlogs nur mit `log_bin=ON` |
-| **mysqlbinlog --start-datetime** | PITR-Replay nach Restore | Funktioniert |
-| **mydumper/myloader** | Logisches Backup, parallel | Für Schema-Snapshots |
+| Tool                             | Funktion                        | Status                                      |
+| -------------------------------- | ------------------------------- | ------------------------------------------- |
+| **mariabackup**                  | Physisches Hot-Backup, MariaDB  | Aktiv, mitgeliefert                         |
+| **xtrabackup**                   | Percona's Pendant für PXC/MySQL | Aktiv                                       |
+| **Binary Logs**                  | Voraussetzung für PITR          | Galera erzeugt Binlogs nur mit `log_bin=ON` |
+| **mysqlbinlog --start-datetime** | PITR-Replay nach Restore        | Funktioniert                                |
+| **mydumper/myloader**            | Logisches Backup, parallel      | Für Schema-Snapshots                        |
 
 **Setup-Pattern:**
+
 1. Voll-Backup mit `mariabackup --backup --target-dir=/backup/full-$(date)` auf einem Node (nicht der Writer).
 2. Binary Logs vom Writer kontinuierlich rotieren (Cron oder S3-Sync).
 3. PITR: Restore Voll-Backup mit `mariabackup --prepare`, dann `mysqlbinlog ... | mysql` bis Ziel-Zeitpunkt.
@@ -668,23 +675,23 @@ Trotz Multi-Master ist Best Practice **Single-Writer**: Writes an einen Node, Re
 
 ### Kubernetes Operators
 
-| Operator | Basis | Aktivität |
-|---|---|---|
-| **mariadb-operator** | MariaDB + Galera | Aktiv, Community-driven |
-| **Percona Operator for PXC** | Percona XtraDB Cluster | Aktiv, gut gepflegt |
-| **Bitnami MariaDB Galera Chart** | Helm | Existiert, weniger smart als Operator |
+| Operator                         | Basis                  | Aktivität                             |
+| -------------------------------- | ---------------------- | ------------------------------------- |
+| **mariadb-operator**             | MariaDB + Galera       | Aktiv, Community-driven               |
+| **Percona Operator for PXC**     | Percona XtraDB Cluster | Aktiv, gut gepflegt                   |
+| **Bitnami MariaDB Galera Chart** | Helm                   | Existiert, weniger smart als Operator |
 
 Beide Operators: volles Lifecycle-Management — Bootstrap, SST/IST, Backups, PITR, Rolling Restarts.
 
 ### Kritische Trade-offs (was bei Galera weh tut)
 
-1. **Write-Performance ist durch den langsamsten Node limitiert.** Effektiver Write-Durchsatz auf 3-Node-Cluster ist nicht 3× single-node, sondern oft **etwas weniger** als single-node. Galera skaliert Reads, *nicht Writes*.
+1. **Write-Performance ist durch den langsamsten Node limitiert.** Effektiver Write-Durchsatz auf 3-Node-Cluster ist nicht 3× single-node, sondern oft **etwas weniger** als single-node. Galera skaliert Reads, _nicht Writes_.
 2. **Hot-Row-Konflikte sind brutal.** Zentrale Counter-Rows, DB-basierte Mutexes → bei Multi-Writer-Setup BFA-Massen. Retry-Logik in der App ist Pflicht.
 3. **`SELECT ... FOR UPDATE` ist eine Falle.** Pessimistic Locking funktioniert lokal, Galera erkennt Konflikt erst beim Commit. „Erfolgreiche" Locks platzen später als BFA.
 4. **DDL ist tricky.** TOI blockiert clusterweit alle Writes (Minuten bis Stunden bei großen Tabellen). RSU gefährlich. Online-Schema-Change-Tools wie `pt-online-schema-change` oder `gh-ost` quasi Pflicht.
 5. **Große Transaktionen tabu.** `wsrep_max_ws_size` (Default 2 GB) limitiert Write-Set-Größe. Bulk-Inserts in Batches splitten.
 6. **Long-running Reads + Writes konkurrieren.** Reader-Node mit langem Report → `wsrep_local_recv_queue` läuft voll → Flow Control bremst den Writer. Klassische OLAP+OLTP-Mischung schmerzhaft.
-7. **Split-Brain bei ungerader Partition.** Garbd verhindert das, *muss aber in anderer Failure-Domain* als N1/N2 platziert sein. Wenn N1+garbd zusammen sterben, ist N2 alleine ohne Quorum.
+7. **Split-Brain bei ungerader Partition.** Garbd verhindert das, _muss aber in anderer Failure-Domain_ als N1/N2 platziert sein. Wenn N1+garbd zusammen sterben, ist N2 alleine ohne Quorum.
 8. **MyISAM und Galera mögen sich nicht.** Alles muss InnoDB sein.
 
 ---
@@ -698,27 +705,28 @@ Dieser Teil ist das eigentliche „wo bricht es in der Praxis"-Material.
 #### Aphyr MariaDB Galera Report (September 2015) — historischer Kontext
 
 Kingsbury testete 2015 MariaDB Galera (MariaDB 10.0er-Reihe, Galera 25.x) gegen Snapshot Isolation:
+
 - **Lost Update / P4**: Bank-Workload erzeugte „money out of thin air" und Verluste — klassische SI-Violation.
 - **Stale Reads**: Reads auf Node, der den committeten Writeset noch nicht applied hatte.
 
-**Codership-Antwort** (Vadim Tkachenko, Percona-CTO, percona.com/blog/2015/09/17): Galera implementiert *absichtlich* kein First-Committer-Wins — siehe Codership-Issue #336. Designentscheidung, kein Bug.
+**Codership-Antwort** (Vadim Tkachenko, Percona-CTO, percona.com/blog/2015/09/17): Galera implementiert _absichtlich_ kein First-Committer-Wins — siehe Codership-Issue #336. Designentscheidung, kein Bug.
 
 Aphyrs Follow-up auf Percona XtraDB Cluster zeigte: exklusive Read-Locks (`SELECT … FOR UPDATE` auf jedem Read) stellen Serializability wieder her — bei massivem Performance-Penalty.
 
-**Einordnung:** Der 2015er Report war pre-Galera-4, pre-Streaming-Replication. Die Versionen sind veraltet. Die *Befundklassen* gelten 2026 weiterhin — siehe nächster Abschnitt.
+**Einordnung:** Der 2015er Report war pre-Galera-4, pre-Streaming-Replication. Die Versionen sind veraltet. Die _Befundklassen_ gelten 2026 weiterhin — siehe nächster Abschnitt.
 
 #### Jepsen MariaDB Galera Cluster 12.1.2 (Kyle Kingsbury, 16. März 2026) — DER aktuelle Report
 
 MariaDB 12.1.2 / Galera 26.4.13–26.4.25 auf Debian Trixie, MariaDB Java-Client 3.5.6, Elle-Checker:
 
-| # | MDEV | Symptom | Fault nötig | Status |
-|---|---|---|---|---|
-| 1 | MDEV-38974 | Verlust committeter Writes | Koordinierter Prozess-Crash | Unresolved |
-| 2 | MDEV-38976 | Verlust committeter Writes | Crash + Network-Partition | Unresolved |
-| 3 | MDEV-38977 | Lost Update (P4), G-single | **Keiner — gesunder Cluster** | Unresolved |
-| 4 | MDEV-38999 | Stale Read | **Keiner — gesunder Cluster** | Unresolved |
+| #   | MDEV       | Symptom                    | Fault nötig                   | Status     |
+| --- | ---------- | -------------------------- | ----------------------------- | ---------- |
+| 1   | MDEV-38974 | Verlust committeter Writes | Koordinierter Prozess-Crash   | Unresolved |
+| 2   | MDEV-38976 | Verlust committeter Writes | Crash + Network-Partition     | Unresolved |
+| 3   | MDEV-38977 | Lost Update (P4), G-single | **Keiner — gesunder Cluster** | Unresolved |
+| 4   | MDEV-38999 | Stale Read                 | **Keiner — gesunder Cluster** | Unresolved |
 
-Konkretes Beispiel (MDEV-38977): T1 liest key 468 → leer, hängt 3 an. Parallel hängt T2 6 an. Spätere Reads sehen `[6, 3, ...]` — T2 hat sich *zwischen* T1's Read und Write geschoben. Klassisches P4 nach Berenson et al.
+Konkretes Beispiel (MDEV-38977): T1 liest key 468 → leer, hängt 3 an. Parallel hängt T2 6 an. Spätere Reads sehen `[6, 3, ...]` — T2 hat sich _zwischen_ T1's Read und Write geschoben. Klassisches P4 nach Berenson et al.
 
 **MariaDB-Doku ist irreführend**: „Galera's tx_isolation is between Serializable and Repeatable Read. tx_isolation variable is ignored." — versteckt in den Conversion-Tipps. Kingsburys Fußnote: „in the bottom of a locked filing cabinet stuck in a disused lavatory with a sign on the door saying 'Beware of the Leopard'."
 
@@ -728,7 +736,7 @@ Konkretes Beispiel (MDEV-38977): T1 liest key 468 → leer, hängt 3 an. Paralle
 
 Der oft als „Jepsen Stolon" zitierte Report ist `jepsen.io/analyses/postgresql-12.3`. Kingsbury fand G2-item-Cycles unter `SERIALIZABLE` auf einer Single-Node-Postgres-12.3-Instanz — Bug seit 9.1. Patch reviewed innerhalb 4 Tagen, PG 12.4 released 13.08.2020. Stolon war nicht das Problem; Postgres-SSI hatte einen Bug.
 
-**Konsequenz:** Bei Postgres-HA ist die interessante Frage nicht *die Replikation* (relativ unkontrovers), sondern *die Failover-Logik* + Postgres-eigene Bugs.
+**Konsequenz:** Bei Postgres-HA ist die interessante Frage nicht _die Replikation_ (relativ unkontrovers), sondern _die Failover-Logik_ + Postgres-eigene Bugs.
 
 #### Jepsen etcd 3.4.3 (Februar 2020) — quasi sauber
 
@@ -742,9 +750,10 @@ Eine Schwachstelle: etcd-Locks. Lease-Validity nach `Wait` nicht re-checked. Fü
 
 Setup: Patroni 4.0.3 + Postgres 16 + k3s + Vagrant. `synchronous_mode=on` + `synchronous_mode_strict=on`.
 
-Wang reproduzierte den seit Jahren bekannten Postgres-Sync-Bug (@cyberdemn Twitter 2020): Wenn ein Client COMMIT sendet und dann die Connection abbricht *bevor* die Replikation abgeschlossen ist, behandelt Postgres die Transaktion lokal als committed → andere Clients sehen den Wert → Failover passiert → Wert ist auf neuer Primary nicht da → **Read-Committed-Violation**.
+Wang reproduzierte den seit Jahren bekannten Postgres-Sync-Bug (@cyberdemn Twitter 2020): Wenn ein Client COMMIT sendet und dann die Connection abbricht _bevor_ die Replikation abgeschlossen ist, behandelt Postgres die Transaktion lokal als committed → andere Clients sehen den Wert → Failover passiert → Wert ist auf neuer Primary nicht da → **Read-Committed-Violation**.
 
 Trigger:
+
 - 100 ms Network-Round-Trip via `tc qdisc`
 - Client-side `(close conn)` 120 ms nach COMMIT
 - 80% Break-Conn-Percent
@@ -755,7 +764,7 @@ Ergebnis: ein Read mit `[..., 7176, 7181]` und ein anderer mit `[..., 7176, 8433
 
 **Patroni-Doku ist akkurat** (replication_modes.html v4.1.3): „Turning on synchronous_mode does not guarantee multi node durability of commits under all circumstances. When no suitable standby is available, primary server will still accept writes, but does not guarantee their replication."
 
-**Zweiter Befund** (Issue patroni/patroni#3194): Bei einem von drei verlorenen Nodes konnte der Cluster nach mehreren Kill-Loops nicht mehr autoheilen, weil Patroni `synchronous_node_count` auf die Zahl *eligibler* Nodes reduziert. Patroni-Maintainer bestätigten: „Patroni cannot be auto-healed from such state."
+**Zweiter Befund** (Issue patroni/patroni#3194): Bei einem von drei verlorenen Nodes konnte der Cluster nach mehreren Kill-Loops nicht mehr autoheilen, weil Patroni `synchronous_node_count` auf die Zahl _eligibler_ Nodes reduziert. Patroni-Maintainer bestätigten: „Patroni cannot be auto-healed from such state."
 
 **Praxis-Schlussfolgerung:** Auch `synchronous_mode_strict` garantiert nur Durability auf zwei Nodes — nicht auf einer Majority. In 5-Node-Cluster reicht Verlust der 2 aktuellsten Nodes, um Daten dauerhaft zu verlieren. `synchronous_mode: quorum` verhält sich laut Wangs Tests gleich.
 
@@ -763,13 +772,13 @@ Ergebnis: ein Read mit `[..., 7176, 7181]` und ein anderer mit `[..., 7176, 8433
 
 #### Default-Timing und unnötige Failovers
 
-| Parameter | Default | Bedeutung |
-|---|---|---|
-| `loop_wait` | 10 s | HA-Loop-Frequenz |
-| `ttl` | 30 s | Leader-Lock-TTL im DCS |
-| `retry_timeout` | 10 s | DCS+PG-Operation-Retry |
-| `primary_start_timeout` | 300 s | Wartezeit vor Auto-Failover bei Primary-Crash |
-| `maximum_lag_on_failover` | 1 MB | Max Lag bei Promotion |
+| Parameter                 | Default | Bedeutung                                     |
+| ------------------------- | ------- | --------------------------------------------- |
+| `loop_wait`               | 10 s    | HA-Loop-Frequenz                              |
+| `ttl`                     | 30 s    | Leader-Lock-TTL im DCS                        |
+| `retry_timeout`           | 10 s    | DCS+PG-Operation-Retry                        |
+| `primary_start_timeout`   | 300 s   | Wartezeit vor Auto-Failover bei Primary-Crash |
+| `maximum_lag_on_failover` | 1 MB    | Max Lag bei Promotion                         |
 
 **Worst-Case-Failover-Zeit:** `loop_wait + primary_start_timeout + loop_wait` = bei Defaults bis zu 5:20 min. Wenn manuelles Switchover bevorzugt ist, sollte `primary_start_timeout` **nicht auf 0 stehen** — Default-300s verhindert Auto-Failover bei kurzem Crash/Restart der Primary.
 
@@ -779,9 +788,9 @@ Ergebnis: ein Read mit `[..., 7176, 7181]` und ein anderer mit `[..., 7176, 8433
 
 #### Failsafe Mode (seit Patroni 3.0)
 
-Mechanik: Wenn DCS unerreichbar wird, kontaktiert Primary alle Mitglieder via `POST /failsafe` REST-API. Nur wenn *alle* Mitglieder erreichbar sind und in einer permanenten `/failsafe`-Key-Liste stehen, bleibt Primary up — sonst demote.
+Mechanik: Wenn DCS unerreichbar wird, kontaktiert Primary alle Mitglieder via `POST /failsafe` REST-API. Nur wenn _alle_ Mitglieder erreichbar sind und in einer permanenten `/failsafe`-Key-Liste stehen, bleibt Primary up — sonst demote.
 
-**Issue patroni/patroni#2625** (2023, Patroni 3.0.2/etcd 3.4.23): failsafe_mode triggert *nicht*, wenn der dritte Node komplett wegfällt (statt nur etcd auf ihm). Patroni 4.0.x explizit gefixt: „Fix the issue of failsafe mode not being triggered in case of Etcd unavailability."
+**Issue patroni/patroni#2625** (2023, Patroni 3.0.2/etcd 3.4.23): failsafe*mode triggert \_nicht*, wenn der dritte Node komplett wegfällt (statt nur etcd auf ihm). Patroni 4.0.x explizit gefixt: „Fix the issue of failsafe mode not being triggered in case of Etcd unavailability."
 
 **Empfehlung:** `failsafe_mode: true`, dedizierter etcd-Cluster (3 Nodes), nicht K8s-API als DCS.
 
@@ -790,7 +799,7 @@ Mechanik: Wenn DCS unerreichbar wird, kontaktiert Primary alle Mitglieder via `P
 Nach Failover muss die alte Primary `pg_rewind`-fähig sein, sonst Neuaufsetzen via `pg_basebackup` (langsam bei >100 GB).
 
 - **Issue patroni/patroni#2118** (2021): Patroni startet einen Node mit divergenter Timeline, ohne pg_rewind zu triggern → WAL-Replication scheitert: „requested starting point ... on timeline 132 is not in this server's history".
-- **Issue patroni/patroni#2073**: pg_rewind gestartet *bevor* die neue Primary einen Checkpoint geschrieben hat → Timeline-Divergence.
+- **Issue patroni/patroni#2073**: pg*rewind gestartet \_bevor* die neue Primary einen Checkpoint geschrieben hat → Timeline-Divergence.
 - **Issue patroni/patroni#2711** (2023): Nach `pgbackrest`-Restore steckten Replicas auf alter Timeline; `patronictl reinit` half nicht. Root Cause: `wal_log_hints` nicht gesetzt → pg_rewind nicht möglich.
 
 **Empfehlung: `wal_log_hints: on` immer setzen.**
@@ -804,6 +813,7 @@ Nach Failover muss die alte Primary `pg_rewind`-fähig sein, sonst Neuaufsetzen 
 #### `patronictl switchover` — was läuft glatt
 
 Geplantes Switchover blockiert auf sauberen Checkpoint + leader-key-Release:
+
 1. Patroni signalisiert Primary, stoppt Postgres (clean shutdown, archive_command wartet).
 2. `pg_controldata` zeigt „shut down" → Leader-Lock freigegeben.
 3. Designierter Replica promotet sich.
@@ -834,6 +844,7 @@ stateDiagram-v2
 ```
 
 **Schwächen:**
+
 - Monitor ist SPOF für Failover-Logik. Monitor down = kein Auto-Failover (laufende DB unbeeinträchtigt). Workaround: Monitor mit eigenem Standby → Komplexität ~Patroni-Niveau.
 - Bug-Reaktionszeit variabel.
 
@@ -872,6 +883,7 @@ sequenceDiagram
 **BFA = Lokale offene Transaktion wird abgebrochen**, weil ein replizierter Writeset gerade angewendet wird, der mit einem Lock kollidiert. Nicht identisch mit Certification Failure (= bei Commit; BFA = während Apply).
 
 Indikator-Variablen:
+
 - `wsrep_local_bf_aborts` (BFAs)
 - `wsrep_local_cert_failures` (Cert-Konflikte)
 
@@ -884,6 +896,7 @@ In B2C-Workloads mit Hot Spots auf Sessions/Counter-Rows sind BFAs zu erwarten, 
 Triggert, sobald `wsrep_local_recv_queue > gcs.fc_limit` (Default 16, dynamisch bei Multi-Master). Ein langsamer Node bremst den Cluster.
 
 Monitoring:
+
 - `wsrep_flow_control_paused` (Anteil der pausierten Zeit, 0.0–1.0)
 - `wsrep_flow_control_paused_ns` (Nanosekunden seit Start)
 - `wsrep_flow_control_sent` (Pause-Beacons gesendet — findet schuldigen Node)
@@ -907,6 +920,7 @@ Monitoring:
 Default: Total Order Isolation (TOI) — DDL synchron auf allen Nodes, blockiert alle parallelen Transaktionen auf der betroffenen Tabelle. Beispiel: Session 1 startet TX + INSERT; Session 2 macht ALTER TABLE → Session 1's COMMIT bekommt `ERROR 1213 (40001): WSREP detected deadlock/conflict and aborted the transaction.`
 
 Alternativen:
+
 - **Rolling Schema Upgrade (RSU)**: Pro-Node-DDL, riskant bei Schemakonflikten.
 - **NBO (Non-Blocking Operations)**: Galera-Enterprise-Feature.
 - **pt-online-schema-change** (Percona Toolkit): TOI nur auf der internen Trigger/Shadow-Table-Operation, Datenkopie online. Standard für >1 GB-Tabellen.
@@ -918,22 +932,23 @@ Alternativen:
 `wsrep_sync_wait=1` (Read-Causality) blockiert SELECTs in der aktuellen Session, bis der Node den letzten Cluster-Commit applied hat. Kosten: 5–50 ms Zusatzlatenz je nach FC-Status. **Wichtig:** Session-Variable, kein Global-Default. Per Connection-Pool-Init setzen.
 
 **Jepsen 2026 bestätigt:** Stale Reads passieren im Default-Setup (MDEV-38999). `wsrep_sync_wait=1` mitigiert für diese Session. Aber:
+
 - Mydumper-Issue #253: `wsrep_sync_wait` + `FLUSH TABLES WITH READ LOCK` kann clusterweite Deadlocks erzeugen.
 - **Lost Update (MDEV-38977) wird NICHT durch `wsrep_sync_wait` verhindert** — das braucht `SELECT … FOR UPDATE`.
 
 ### Konsistenz-Modelle: Vergleichstabelle
 
-| Setup | Real-Time | Causal | Read-Committed | Repeatable Read | Snapshot Iso | Serializable | Strict-Serializable |
-|---|---|---|---|---|---|---|---|
-| Single-Node Postgres 17 | ✅ | ✅ | ✅ | (=SI) | ✅ | ✅ (SSI) | ✅ |
-| PG Async Streaming Repl. | ❌ | ❌ auf Replicas | ✅ Primary | ✅ Primary | ✅ Primary | ✅ Primary | ❌ |
-| PG Sync `remote_write` | ⚠️ | ✅ wenn nur Primary | ✅ | ✅ | ✅ | ✅ | ⚠️ |
-| PG Sync `remote_apply` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ⚠️ |
-| Patroni `synchronous_mode_strict` | ⚠️ | ✅ | ❌ (Wang 2024) | ❌ | ❌ | ❌ | ❌ |
-| Galera Default (2026) | ❌ | ❌ | ⚠️ | ❌ (MDEV-38977) | ❌ | ❌ | ❌ |
-| Galera + `wsrep_sync_wait=1` | ⚠️ | ✅ Reads | ✅ Reads | ⚠️ Lost Update bleibt | ⚠️ | ❌ | ❌ |
-| Galera + `SELECT…FOR UPDATE` auf allen Reads | ⚠️ | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ |
-| etcd 3.4.3 | ✅ | ✅ | n/a | n/a | n/a | n/a | ✅ KV-Ops |
+| Setup                                        | Real-Time | Causal              | Read-Committed | Repeatable Read       | Snapshot Iso | Serializable | Strict-Serializable |
+| -------------------------------------------- | --------- | ------------------- | -------------- | --------------------- | ------------ | ------------ | ------------------- |
+| Single-Node Postgres 17                      | ✅        | ✅                  | ✅             | (=SI)                 | ✅           | ✅ (SSI)     | ✅                  |
+| PG Async Streaming Repl.                     | ❌        | ❌ auf Replicas     | ✅ Primary     | ✅ Primary            | ✅ Primary   | ✅ Primary   | ❌                  |
+| PG Sync `remote_write`                       | ⚠️        | ✅ wenn nur Primary | ✅             | ✅                    | ✅           | ✅           | ⚠️                  |
+| PG Sync `remote_apply`                       | ✅        | ✅                  | ✅             | ✅                    | ✅           | ✅           | ⚠️                  |
+| Patroni `synchronous_mode_strict`            | ⚠️        | ✅                  | ❌ (Wang 2024) | ❌                    | ❌           | ❌           | ❌                  |
+| Galera Default (2026)                        | ❌        | ❌                  | ⚠️             | ❌ (MDEV-38977)       | ❌           | ❌           | ❌                  |
+| Galera + `wsrep_sync_wait=1`                 | ⚠️        | ✅ Reads            | ✅ Reads       | ⚠️ Lost Update bleibt | ⚠️           | ❌           | ❌                  |
+| Galera + `SELECT…FOR UPDATE` auf allen Reads | ⚠️        | ✅                  | ✅             | ✅                    | ✅           | ✅           | ❌                  |
+| etcd 3.4.3                                   | ✅        | ✅                  | n/a            | n/a                   | n/a          | n/a          | ✅ KV-Ops           |
 
 **Viotti & Vukolic (2016) Hierarchie als Referenz:** Strict-Serializable > Linearizable > Sequential > Causal > Eventual.
 
@@ -952,12 +967,12 @@ Hier geht's darum, was nach dem initialen Setup an dir nagt.
 
 ### Setup-Komplexität-Vergleich
 
-| Setup | Moving Parts | Initial-Aufwand | Daily Ops |
-|---|---|---|---|
-| **pg_auto_failover (2 Daten + 1 Monitor)** | 3× pg_autoctl, 3× Postgres, 1× Barman = **7 Komponenten** | Niedrig | Niedrig |
-| **Patroni (2 Daten + 3 etcd)** | 2× Patroni, 2× Postgres, 3× etcd, 1× HAProxy, 1× Barman = **9-10 Komponenten** | Mittel | Mittel |
-| **CloudNativePG auf K8s** | Operator + Postgres-Pods. K8s erledigt den Rest — aber K8s selbst ist ein Stack | Mittel (K8s vorausgesetzt) | Niedrig |
-| **Galera + garbd + ProxySQL** | 3× MariaDB, 1× garbd, 2× ProxySQL (HA), mariabackup = **7-8 Komponenten** | Mittel | Mittel-hoch (DDL!) |
+| Setup                                      | Moving Parts                                                                    | Initial-Aufwand            | Daily Ops          |
+| ------------------------------------------ | ------------------------------------------------------------------------------- | -------------------------- | ------------------ |
+| **pg_auto_failover (2 Daten + 1 Monitor)** | 3× pg_autoctl, 3× Postgres, 1× Barman = **7 Komponenten**                       | Niedrig                    | Niedrig            |
+| **Patroni (2 Daten + 3 etcd)**             | 2× Patroni, 2× Postgres, 3× etcd, 1× HAProxy, 1× Barman = **9-10 Komponenten**  | Mittel                     | Mittel             |
+| **CloudNativePG auf K8s**                  | Operator + Postgres-Pods. K8s erledigt den Rest — aber K8s selbst ist ein Stack | Mittel (K8s vorausgesetzt) | Niedrig            |
+| **Galera + garbd + ProxySQL**              | 3× MariaDB, 1× garbd, 2× ProxySQL (HA), mariabackup = **7-8 Komponenten**       | Mittel                     | Mittel-hoch (DDL!) |
 
 ### DDL — der tägliche Stolperstein
 
@@ -1018,6 +1033,7 @@ mysql_global_status_wsrep_local_recv_queue_avg
 ```
 
 **Alert-Schwellen (Faustregel):**
+
 - Postgres `replay_lag` >5s für async, >100ms für sync → warning.
 - Postgres `replay_lag` >60s → critical (möglicher Replica-Loss bei Failover).
 - Galera `wsrep_flow_control_paused` >0.05 über 1h → warning (Cluster-Capacity).
@@ -1087,11 +1103,13 @@ systemctl start mariadb
 ### Cluster-Recovery-Szenarien
 
 **Postgres komplette Außerbetriebnahme:**
+
 1. Letzten WAL-Stream identifizieren (`pg_controldata` oder Patroni-DCS).
 2. Node mit höchster LSN als neuen Primary starten.
 3. Andere Nodes via pg_rewind (bei Patroni: `patronictl reinit`) oder pg_basebackup neu aufsetzen.
 
 **Galera komplette Außerbetriebnahme:**
+
 1. Auf jedem Node `cat /var/lib/mysql/grastate.dat` → `safe_to_bootstrap: 1` finden.
 2. Falls keiner = 1: höchsten `seqno` ermitteln (`mysqld --wsrep-recover`), `safe_to_bootstrap: 1` manuell setzen.
 3. Bootstrap dieses Node: `galera_new_cluster`.
@@ -1107,9 +1125,10 @@ Was die App-Entwickler wissen müssen.
 
 ### Connection-Pool-Verhalten bei Failover
 
-**Die wichtigste Wahrheit:** Connection-Pools wissen *nichts* über Failover. Sie haben N offene Connections; nach Primary-Wechsel sind 100% davon stale.
+**Die wichtigste Wahrheit:** Connection-Pools wissen _nichts_ über Failover. Sie haben N offene Connections; nach Primary-Wechsel sind 100% davon stale.
 
 Was passiert konkret:
+
 - TCP-Connection bleibt formal offen (kein FIN-Paket bei abruptem Primary-Tod).
 - Erst der nächste Schreibversuch bricht mit `Connection reset by peer` oder TCP-Timeout.
 - TCP-Default-Timeout: bis 13 Minuten (Linux `tcp_retries2 = 15`).
@@ -1127,15 +1146,16 @@ Was passiert konkret:
 ```yaml
 # Generische HikariCP-Settings (jede Java-DB-Lib)
 spring.datasource.hikari:
-  connection-timeout: 5000        # 5s — wie lange auf Borrow warten
-  validation-timeout: 3000        # 3s — wie lange Validation-Query warten
-  max-lifetime: 1500000           # 25 min — vor server idle timeout
-  keepalive-time: 60000           # 60s aktives Health-Checking
+  connection-timeout: 5000 # 5s — wie lange auf Borrow warten
+  validation-timeout: 3000 # 3s — wie lange Validation-Query warten
+  max-lifetime: 1500000 # 25 min — vor server idle timeout
+  keepalive-time: 60000 # 60s aktives Health-Checking
   connection-test-query: "SELECT 1"
   leak-detection-threshold: 30000
 ```
 
 **Bekannte HikariCP-Bugs bei Failover:**
+
 - **HikariCP #1667:** Einer von zwei Pools blieb in CONNECTION_REFUSED hängen nach Failover, anderer lief weiter. Race-Condition.
 - **HikariCP #1075:** Statt 5 s Recovery sahen User 10+ Minuten ohne automatischen Recovery. JMX-Reset half.
 
@@ -1337,18 +1357,18 @@ while attempt < max_attempts:
 
 **Konkrete Library-Empfehlungen:**
 
-| Sprache | Library |
-|---|---|
-| Java | Resilience4j (`Retry`-Decorator), Spring `@Retryable`, Failsafe |
-| Python | tenacity, backoff |
-| Go | cenkalti/backoff, avast/retry-go |
-| Rust | backoff (mit Tokio), tokio-retry |
-| TypeScript | p-retry, async-retry |
-| C# | Polly (`RetryPolicy`) |
+| Sprache    | Library                                                         |
+| ---------- | --------------------------------------------------------------- |
+| Java       | Resilience4j (`Retry`-Decorator), Spring `@Retryable`, Failsafe |
+| Python     | tenacity, backoff                                               |
+| Go         | cenkalti/backoff, avast/retry-go                                |
+| Rust       | backoff (mit Tokio), tokio-retry                                |
+| TypeScript | p-retry, async-retry                                            |
+| C#         | Polly (`RetryPolicy`)                                           |
 
 ### AOP-Ordering-Falle (Java-spezifisch, ähnliche Patterns anderswo)
 
-**Spring AOP-Falle:** `@Retryable` + `@Transactional` auf derselben Methode → Retry feuert *innerhalb* derselben Transaktion → Transaktion bereits rollback-only markiert → Retry scheitert sofort.
+**Spring AOP-Falle:** `@Retryable` + `@Transactional` auf derselben Methode → Retry feuert _innerhalb_ derselben Transaktion → Transaktion bereits rollback-only markiert → Retry scheitert sofort.
 
 **Fix:** `@Retryable` auf Outer-Method (Service-Facade), `@Transactional` auf Inner-Method. Oder `@Transactional(propagation = REQUIRES_NEW)`.
 
@@ -1502,52 +1522,55 @@ flowchart TD
 - `wsrep_sync_wait=1` für kritische Read-Sessions via Pool-Init.
 - Single-Writer-Pattern in ProxySQL-Rules (Schreib-Hostgroup hat nur einen Node, andere nur als Failover).
 - DDL ausschließlich via `pt-online-schema-change` in geplanten Maintenance-Windows.
-- App-seitige Retry-Logic auf SQLSTATE 40001/Error 1213 in *jeder* schreibenden Methode.
+- App-seitige Retry-Logic auf SQLSTATE 40001/Error 1213 in _jeder_ schreibenden Methode.
 - Monitoring: `wsrep_flow_control_paused_ns`, `wsrep_local_recv_queue_avg`, `wsrep_local_bf_aborts`, `wsrep_cluster_size`, `wsrep_cluster_status`.
 - GCache groß genug: mindestens 24h Write-Volume.
 
 ### Schwellenwerte, die Empfehlung ändern
 
-| Schwelle | Konsequenz |
-|---|---|
-| **Datenmenge >100 GB und wachsend** | Patroni + etcd oder CNPG statt pg_auto_failover |
-| **Strenge RPO=0-Anforderung** | 3+ Knoten mit Quorum-Sync, `synchronous_mode_strict: on`, dokumentierte Restbleibrisiken (siehe Wang 2024) |
-| **Multi-Region** | CloudNativePG Replica Cluster oder EDB Postgres Distributed (PGD) evaluieren |
-| **K8s bereits vorhanden** | Standalone-Empfehlung kippen, CNPG nehmen |
-| **>3 BFAs pro Stunde bei Galera** | Single-Writer aggressiver durchsetzen, Hot-Row-Pattern beheben |
-| **`wsrep_flow_control_paused` >0.05 über 1h** | Cluster-Capacity-Problem, Node hinzufügen oder Worst-Performer ausmustern |
-| **>2 ungeplante Failover/Monat** | Patroni-Timing-Tuning, ggf. zu CNPG migrieren |
-| **>100ms Lag p99 auf Async-Replicas** | Sync schalten oder Read-Routing überdenken |
-| **pgBackRest-Fork mit Foundation-Support** | Backup-Empfehlung neu evaluieren (Stand Mai 2026: noch nicht existent) |
+| Schwelle                                      | Konsequenz                                                                                                 |
+| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| **Datenmenge >100 GB und wachsend**           | Patroni + etcd oder CNPG statt pg_auto_failover                                                            |
+| **Strenge RPO=0-Anforderung**                 | 3+ Knoten mit Quorum-Sync, `synchronous_mode_strict: on`, dokumentierte Restbleibrisiken (siehe Wang 2024) |
+| **Multi-Region**                              | CloudNativePG Replica Cluster oder EDB Postgres Distributed (PGD) evaluieren                               |
+| **K8s bereits vorhanden**                     | Standalone-Empfehlung kippen, CNPG nehmen                                                                  |
+| **>3 BFAs pro Stunde bei Galera**             | Single-Writer aggressiver durchsetzen, Hot-Row-Pattern beheben                                             |
+| **`wsrep_flow_control_paused` >0.05 über 1h** | Cluster-Capacity-Problem, Node hinzufügen oder Worst-Performer ausmustern                                  |
+| **>2 ungeplante Failover/Monat**              | Patroni-Timing-Tuning, ggf. zu CNPG migrieren                                                              |
+| **>100ms Lag p99 auf Async-Replicas**         | Sync schalten oder Read-Routing überdenken                                                                 |
+| **pgBackRest-Fork mit Foundation-Support**    | Backup-Empfehlung neu evaluieren (Stand Mai 2026: noch nicht existent)                                     |
 
 ### Was Hype ist, was erprobt, was tot
 
-| Reif & langlebig | Aktuell heiß | Tot / vermeiden |
-|---|---|---|
-| Patroni (seit ~2016) | CloudNativePG (CNCF) | Stolon |
-| PostgreSQL Streaming Replication | pgcat (modern) | pgBackRest für Neuprojekte (seit 04/26) |
-| Barman / WAL-G | EDB PGD (kommerziell) | repmgr+barman für Greenfield |
-| HAProxy + Patroni REST | OAuth in PG 18 | recovery.conf (seit PG 12 weg) |
-| PgBouncer (Transaction Pool) | uuidv7() Migration-Welle | Stolon-Tutorials |
-| pg_auto_failover (langsam) | Patroni RAFT ohne etcd (deprecated) | MD5-Auth (PG 18 deprecated) |
-| ProxySQL für PXC | mariadb-operator | MaxScale für kommerzielle Use Cases (BSL-Lizenz) |
-| pt-online-schema-change | gh-ost | direktes ALTER TABLE auf Galera |
+| Reif & langlebig                 | Aktuell heiß                        | Tot / vermeiden                                  |
+| -------------------------------- | ----------------------------------- | ------------------------------------------------ |
+| Patroni (seit ~2016)             | CloudNativePG (CNCF)                | Stolon                                           |
+| PostgreSQL Streaming Replication | pgcat (modern)                      | pgBackRest für Neuprojekte (seit 04/26)          |
+| Barman / WAL-G                   | EDB PGD (kommerziell)               | repmgr+barman für Greenfield                     |
+| HAProxy + Patroni REST           | OAuth in PG 18                      | recovery.conf (seit PG 12 weg)                   |
+| PgBouncer (Transaction Pool)     | uuidv7() Migration-Welle            | Stolon-Tutorials                                 |
+| pg_auto_failover (langsam)       | Patroni RAFT ohne etcd (deprecated) | MD5-Auth (PG 18 deprecated)                      |
+| ProxySQL für PXC                 | mariadb-operator                    | MaxScale für kommerzielle Use Cases (BSL-Lizenz) |
+| pt-online-schema-change          | gh-ost                              | direktes ALTER TABLE auf Galera                  |
 
 ### Stage-basierte Migration
 
 **Stage 1 (heute, niedrige Komplexität):**
+
 - Bestehenden Setup-Inventar überprüfen.
 - Backups: pgBackRest-Bestand → Migrationsplan zu Barman/WAL-G bis Q4/2026.
 - Repmgr-Bestand → Migrationsplan zu Patroni oder CNPG.
 - Bei Galera: `innodb_flush_log_at_trx_commit=1` durchsetzen, App-Retry auf 1213/40001 auditieren.
 
 **Stage 2 (mittlere Komplexität):**
+
 - Monatlicher Switchover-Test in Production-Pendant.
 - HAProxy + REST-API Health-Checks für Postgres etablieren.
 - Connection-Pool-Probing aktivieren (`keepalive`, `max-lifetime`).
 - Chaos-Test: `kill -9` auf Primary außerhalb Wartungsfenster, Failover-Latency messen.
 
 **Stage 3 (strategisch):**
+
 - Wenn Postgres die Wahl: CloudNativePG 1.28+ auf K8s mit Quorum-Failover, Volume Snapshots, Barman Cloud.
 - Wenn Galera die Wahl: PXC mit ProxySQL, DDL-Pipelines über pt-osc automatisieren.
 
@@ -1569,7 +1592,7 @@ flowchart TD
 - **pgBackRest-Lage ist im Fluss:** Stand Mai 2026 ist David Steele nicht mehr Maintainer; Community-Fork unter neuem Namen plausibel, aber noch nicht existent. Bestand kann weiter betrieben werden; bis Q4/2026 Migrationsplan haben.
 - **pg_auto_failover Maintenance:** „On a voluntary basis"-Wording in der Doku. Bekommt PG-Version-Updates, aber keine großen neuen Features. Für „klein und stabil"-Setups okay; für strategische Wetten vorsichtig sein.
 - **Witness mit Quorum kontrovers:** Manche HA-Puristen lehnen pg_auto_failover-Ansatz ab, weil einzelner Monitor != verteilter Consensus. Formal korrekt — für 2 Daten-Knoten pragmatischstes Design.
-- **Aphyr MariaDB-Galera-Bericht (2015):** Versionen veraltet (pre-Galera-4). Die *Befundklassen* sind aber durch Kingsbury 2026 (Galera Cluster 12.1.2) bestätigt.
+- **Aphyr MariaDB-Galera-Bericht (2015):** Versionen veraltet (pre-Galera-4). Die _Befundklassen_ sind aber durch Kingsbury 2026 (Galera Cluster 12.1.2) bestätigt.
 - **Bin Wangs Patroni-Tests:** Einzelner Test-Run auf k3s/Vagrant. Read-Committed-Violation „hard to trigger" — Wang selbst sagt „I'm not sure yet what exactly triggered it." Kein Beweis, dass jeder Patroni-Cluster betroffen ist, sondern dokumentierter Existenzbeweis.
 - **CloudNativePG 1.28.0** (9. Dezember 2025) ist neu. Quorum-Failover-Feature erst kurz im Production-Use.
 - **HAProxy + REST-API-Health-Check-Timing:** Je nach Netzwerk-Latenz 5–30s Failover-Detection-Latenz. Reduzierbar mit `inter 1s fall 2`, aber zu aggressiv = falsche Failovers.

@@ -7,11 +7,11 @@ gemeinsame Python-CLI zum Stress-Testen.
 > [REPORT_HA_2026.md](./REPORT_HA_2026.md). Bei Widersprüchen zwischen Demo-READMEs
 > und Report gilt der Report.
 
-| Demo | LB | DCS / Coordinator | Failover-Zeit (typ.) | Komplexität |
-|---|---|---|---|---|
-| [`patroni/`](./patroni/README.md) | HAProxy (REST-API health-checks) | 3-Knoten-etcd-Quorum | ~10-15 s | mittel |
-| [`pg_auto_failover/`](./pg_auto_failover/README.md) | pgcat (RW/RO-Pools) | Monitor (eigener PG) | ~15-30 s | niedrig |
-| [`galera/`](./galera/README.md) | HAProxy + clustercheck | wsrep peer-to-peer + garbd-Witness | ~3-10 s (HAProxy-Detection) | mittel |
+| Demo                                                | LB                               | DCS / Coordinator                  | Failover-Zeit (typ.)        | Komplexität |
+| --------------------------------------------------- | -------------------------------- | ---------------------------------- | --------------------------- | ----------- |
+| [`patroni/`](./patroni/README.md)                   | HAProxy (REST-API health-checks) | 3-Knoten-etcd-Quorum               | ~10-15 s                    | mittel      |
+| [`pg_auto_failover/`](./pg_auto_failover/README.md) | pgcat (RW/RO-Pools)              | Monitor (eigener PG)               | ~15-30 s                    | niedrig     |
+| [`galera/`](./galera/README.md)                     | HAProxy + clustercheck           | wsrep peer-to-peer + garbd-Witness | ~3-10 s (HAProxy-Detection) | mittel      |
 
 Alle drei Stacks:
 

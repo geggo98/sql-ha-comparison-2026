@@ -36,15 +36,15 @@ graph TD
 
 ## Ports (host)
 
-| Service | Port | Hinweis |
-|---|---|---|
-| HAProxy Writer (rw_pool, Single-Writer) | `localhost:33060` | nur SYNCED-Node mit `wsrep_local_state=4` |
-| HAProxy Reader (ro_pool, round-robin) | `localhost:33070` | beide SYNCED-Nodes |
-| HAProxy Stats-UI | `http://localhost:33080/` | |
-| node1 direkter MariaDB-Zugriff | `localhost:33061` | für BFA-Demo (HAProxy umgehen) |
-| node2 direkter MariaDB-Zugriff | `localhost:33062` | für BFA-Demo (HAProxy umgehen) |
-| wsrep replication / SST / IST | nur intern | 4567, 4444, 4568 |
-| clustercheck HTTP-Probe | nur intern | 9200 |
+| Service                                 | Port                      | Hinweis                                   |
+| --------------------------------------- | ------------------------- | ----------------------------------------- |
+| HAProxy Writer (rw_pool, Single-Writer) | `localhost:33060`         | nur SYNCED-Node mit `wsrep_local_state=4` |
+| HAProxy Reader (ro_pool, round-robin)   | `localhost:33070`         | beide SYNCED-Nodes                        |
+| HAProxy Stats-UI                        | `http://localhost:33080/` |                                           |
+| node1 direkter MariaDB-Zugriff          | `localhost:33061`         | für BFA-Demo (HAProxy umgehen)            |
+| node2 direkter MariaDB-Zugriff          | `localhost:33062`         | für BFA-Demo (HAProxy umgehen)            |
+| wsrep replication / SST / IST           | nur intern                | 4567, 4444, 4568                          |
+| clustercheck HTTP-Probe                 | nur intern                | 9200                                      |
 
 ## Voraussetzungen
 
@@ -305,7 +305,7 @@ Throughput      ~ 12.4 updates/s
 Retry-Histogramm   0r=42, 1r=33, 2r=21, 3r=8, 4r=4, 5r=2
 ```
 
-**Wichtig:** ProxySQL retryt SQLSTATE 40001 *nicht*
+**Wichtig:** ProxySQL retryt SQLSTATE 40001 _nicht_
 (sysown/proxysql#1174, sysown/proxysql#1976). Auch `wsrep_retry_autocommit` hilft nur fuer Text-Protokoll-Autocommit
 — mit Prepared Statements (jeder moderne Client-Driver) muss App-seitig
 retryed werden. Details → [REPORT §VI/Retry-Patterns für Galera-Deadlocks](../REPORT_HA_2026.md#retry-patterns-für-galera-deadlocks).
@@ -320,7 +320,7 @@ retryed werden. Details → [REPORT §VI/Retry-Patterns für Galera-Deadlocks](.
 
 Das Skript startet einen Galera-Writer im Hintergrund und setzt während-dessen
 ein direktes `ALTER TABLE appdb.demo ADD COLUMN …` ab. Mit dem Default-DDL-Modus
-**TOI (Total Order Isolation)** blockt Galera *clusterweit* alle Writes auf
+**TOI (Total Order Isolation)** blockt Galera _clusterweit_ alle Writes auf
 `appdb.demo`, bis das ALTER auf allen Nodes durch ist. Im Writer-Output sieht
 man die RPS für die ALTER-Dauer auf 0 fallen.
 
@@ -366,11 +366,11 @@ Jepsen 2026 reproduziert Stale Reads im Default-Setup (MDEV-38999). Mit
 
 ## Operative Beobachtungen
 
-| Szenario | Beobachtete Zeit / Wert | Notiz |
-|---|---|---|
-| Node SIGKILL (Szenario C) | ~3-10 s | HAProxy clustercheck-Detection |
-| Switchover via `wsrep_desync` (B) | ~3-5 s | abhängig von Flow-Control |
-| garbd-Ausfall (E) | 0 s | kein Datenpfad-Impact, nur Quorum auf 2/2 |
-| BFA-Rate (J), 8 Worker | TBD | trage hier ein, was du gesehen hast |
-| DDL-Blockade (K) auf leerer Tabelle | <1 s | Production-Werte minutenweise |
-| PITR-Restore (I) | TBD | mariabackup + binlog-Replay |
+| Szenario                            | Beobachtete Zeit / Wert | Notiz                                     |
+| ----------------------------------- | ----------------------- | ----------------------------------------- |
+| Node SIGKILL (Szenario C)           | ~3-10 s                 | HAProxy clustercheck-Detection            |
+| Switchover via `wsrep_desync` (B)   | ~3-5 s                  | abhängig von Flow-Control                 |
+| garbd-Ausfall (E)                   | 0 s                     | kein Datenpfad-Impact, nur Quorum auf 2/2 |
+| BFA-Rate (J), 8 Worker              | TBD                     | trage hier ein, was du gesehen hast       |
+| DDL-Blockade (K) auf leerer Tabelle | <1 s                    | Production-Werte minutenweise             |
+| PITR-Restore (I)                    | TBD                     | mariabackup + binlog-Replay               |

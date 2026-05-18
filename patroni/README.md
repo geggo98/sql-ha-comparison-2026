@@ -286,9 +286,9 @@ Erwartung: der Restore-Container hat weniger `demo`-Zeilen als der Live-Cluster,
 
 Sammle hier, was dir aufgefallen ist (z. B. typische Failover-Zeit, wie sich HAProxy bei `on-marked-down shutdown-sessions` verhält, ob `pg_rewind` ohne Probleme klappt).
 
-| Szenario | Beobachtete Failover/Recovery-Zeit | Notiz |
-|---|---|---|
-| Primary SIGKILL | ~10-15 s | TTL=30, loop_wait=10; haengt am ttl |
-| Switchover (geplant) | ~3-5 s | gibt schneller auf, weil Patroni vor dem stop synchron pfeift |
-| etcd komplett weg + failsafe | Primary haelt | bis loop_wait ohne Replica-Heartbeat |
-| Replica weg, kein sync_strict | 0 s | async fallback sofort |
+| Szenario                      | Beobachtete Failover/Recovery-Zeit | Notiz                                                         |
+| ----------------------------- | ---------------------------------- | ------------------------------------------------------------- |
+| Primary SIGKILL               | ~10-15 s                           | TTL=30, loop_wait=10; haengt am ttl                           |
+| Switchover (geplant)          | ~3-5 s                             | gibt schneller auf, weil Patroni vor dem stop synchron pfeift |
+| etcd komplett weg + failsafe  | Primary haelt                      | bis loop_wait ohne Replica-Heartbeat                          |
+| Replica weg, kein sync_strict | 0 s                                | async fallback sofort                                         |

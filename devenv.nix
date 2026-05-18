@@ -45,6 +45,17 @@
     ruff.enable = true;
     ruff-format.enable = true;
 
+    # Markdown - Tabellen-Spalten ausrichten (laesst Fliesstext via prose-wrap=preserve in Ruhe).
+    # markdownlint deckt Tabellen-Formatierung nicht ab; Prettier ist hier das Standardwerkzeug.
+    prettier = {
+      enable = true;
+      settings = {
+        prose-wrap = "preserve";
+        print-width = 120;
+      };
+      types_or = [ "markdown" ];
+    };
+
     # Markdown
     markdownlint = {
       enable = true;
