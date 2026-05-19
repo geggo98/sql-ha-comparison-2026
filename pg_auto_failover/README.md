@@ -75,7 +75,7 @@ automatisch reloaded.
 
 ## Hochfahren
 
-Alle `cd`-Pfade sind relativ zum Repo-Wurzelverzeichnis `pg-ha/`.
+Alle `cd`-Pfade sind relativ zum Repo-Wurzelverzeichnis.
 
 ```bash
 cd pg_auto_failover

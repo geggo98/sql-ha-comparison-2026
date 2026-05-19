@@ -36,7 +36,7 @@ und [Report §III](./REPORT_HA_2026.md#teil-iii--mariadb--percona-xtradb-cluster
 ## Quickstart
 
 ```bash
-cd /Users/stefan/tmp/pg-ha
+# im Repo-Wurzelverzeichnis (dort wo diese README liegt)
 devenv shell                  # uv, psql, jq, ... auf den PATH
 cd client && uv sync && cd .. # virtualenv des Clients
 

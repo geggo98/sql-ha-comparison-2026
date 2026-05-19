@@ -39,7 +39,7 @@ Voraussetzung ist [devenv](https://devenv.sh/getting-started/) — es stellt
 `uv`, `python3`, `psql`, `jq` und `watch` bereit.
 
 ```bash
-# im Repo-Wurzelverzeichnis pg-ha/
+# im Repo-Wurzelverzeichnis
 devenv shell
 cd client
 uv sync             # legt .venv an und installiert psycopg, click, rich
